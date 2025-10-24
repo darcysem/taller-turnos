@@ -1,0 +1,23 @@
+<%- include("partials/header") %>
+
+<div class="max-w-md mx-auto bg-white p-6 shadow-lg rounded-lg mt-10">
+  <h2 class="text-2xl font-semibold text-blue-700 mb-4">🧾 Registro de Cliente</h2>
+
+  <form action="/cliente/registrar" method="POST" class="space-y-4">
+    <div>
+      <label class="block text-gray-700 mb-1">Nombre completo:</label>
+      <input type="text" name="nombre" class="w-full border p-2 rounded" required>
+    </div>
+
+    <div>
+      <label class="block text-gray-700 mb-1">Teléfono:</label>
+      <input type="text" name="telefono" class="w-full border p-2 rounded" required>
+    </div>
+
+    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+      Registrar
+    </button>
+  </form>
+</div>
+
+<%- include("partials/footer") %>

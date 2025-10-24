@@ -1,0 +1,51 @@
+<%- include("partials/header") %>
+
+<div class="container mx-auto max-w-4xl p-6">
+  <h2 class="text-3xl font-bold mb-6 text-blue-800 text-center">🔧 Estado de Mecánicos</h2>
+
+  <div class="bg-white shadow-lg rounded-lg overflow-hidden">
+    <table class="min-w-full border border-gray-300">
+      <thead class="bg-blue-700 text-white">
+        <tr>
+          <th class="py-2 px-4 text-left">Nombre</th>
+          <th class="py-2 px-4 text-left">Especialidad</th>
+          <th class="py-2 px-4 text-left">Estado</th>
+          <th class="py-2 px-4 text-left">Comentario</th>
+          <th class="py-2 px-4 text-center">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (mecanicos && mecanicos.length > 0) { %>
+          <% mecanicos.forEach(m => { %>
+            <tr class="border-t">
+              <td class="py-2 px-4"><%= m.nombre %></td>
+              <td class="py-2 px-4"><%= m.especialidad %></td>
+              <td class="py-2 px-4 font-semibold <%= m.estado === 'Disponible' ? 'text-green-600' : m.estado === 'No disponible' ? 'text-red-600' : 'text-yellow-600' %>">
+                <%= m.estado %>
+              </td>
+              <td class="py-2 px-4"><%= m.comentario || '-' %></td>
+              <td class="py-2 px-4 text-center">
+                <form action="/mecanicos/estado" method="POST" class="flex space-x-2 justify-center">
+                  <input type="hidden" name="nombre" value="<%= m.nombre %>">
+                  <select name="estado" class="border rounded p-1">
+                    <option>Disponible</option>
+                    <option>No disponible</option>
+                    <option>En pausa</option>
+                  </select>
+                  <input type="text" name="comentario" placeholder="Comentario" class="border rounded p-1 w-32">
+                  <button class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">Actualizar</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        <% } else { %>
+          <tr>
+            <td colspan="5" class="text-center py-4 text-gray-500">No hay mecánicos registrados</td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include("partials/footer") %>

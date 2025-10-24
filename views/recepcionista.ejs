@@ -1,0 +1,129 @@
+<%- include("partials/header") %>
+
+<div class="container mx-auto max-w-4xl p-6">
+  <h2 class="text-3xl font-bold mb-6 text-blue-800 text-center">
+    📅 Asignación de Turnos
+  </h2>
+
+  <!-- Calendario -->
+  <div class="bg-white p-4 shadow-lg rounded-lg mb-8">
+    <div id="calendar"></div>
+  </div>
+
+  <!-- Formulario de asignación -->
+  <form
+    action="/asignar"
+    method="post"
+    class="bg-white p-6 shadow-lg rounded-lg space-y-4"
+  >
+    <h3 class="text-xl font-semibold text-gray-700 border-b pb-2">
+      Asignar nuevo turno
+    </h3>
+
+    <!-- Cliente -->
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">
+        Nombre del cliente:
+      </label>
+      <input
+        type="text"
+        name="cliente"
+        class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
+        required
+      />
+    </div>
+
+    <!-- Mecánico -->
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">
+        Asignar mecánico:
+      </label>
+      <select
+        name="mecanico"
+        class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
+        required
+      >
+        <% if (mecanicos && mecanicos.length > 0) { %>
+          <% mecanicos.forEach(m => { %>
+            <option value="<%= m.nombre %>">
+              <%= m.nombre %> (<%= m.especialidad %>)
+            </option>
+          <% }) %>
+        <% } else { %>
+          <option disabled>No hay mecánicos registrados</option>
+        <% } %>
+      </select>
+    </div>
+
+    <!-- Fecha y hora -->
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">
+        Fecha y hora del turno:
+      </label>
+      <input
+        type="text"
+        id="fechaHora"
+        name="fechaHora"
+        class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
+        required
+      />
+    </div>
+
+    <!-- Botón -->
+    <div class="pt-2 text-right">
+      <button
+        type="submit"
+        class="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 transition"
+      >
+        Asignar Turno
+      </button>
+    </div>
+  </form>
+</div>
+
+<!-- Flatpickr -->
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+/>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<script>
+  flatpickr("#fechaHora", {
+    enableTime: true,
+    dateFormat: "Y-m-d H:i",
+    minDate: "today",
+    time_24hr: true,
+    locale: "es",
+  });
+</script>
+
+<!-- FullCalendar -->
+<link
+  href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/main.min.css"
+  rel="stylesheet"
+/>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/main.min.js"></script>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const calendarEl = document.getElementById("calendar");
+    const eventos = JSON.parse('<%- JSON.stringify(turnos || []) %>');
+
+    const eventosFormateados = eventos.map((t) => ({
+      title: `${t.cliente} - ${t.mecanico}`,
+      start: t.fechaHora, // ✅ Usa la fecha real del turno si la tienes
+    }));
+
+    const calendar = new FullCalendar.Calendar(calendarEl, {
+      initialView: "dayGridMonth",
+      locale: "es",
+      height: "auto",
+      events: eventosFormateados,
+    });
+
+    calendar.render();
+  });
+</script>
+
+<%- include("partials/footer") %>
