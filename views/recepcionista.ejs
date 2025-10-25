@@ -1,128 +1,571 @@
 <%- include("partials/header") %>
 
-<div class="container mx-auto max-w-4xl p-6">
+<div class="container mx-auto max-w-7xl p-6">
   <h2 class="text-3xl font-bold mb-6 text-blue-800 text-center">
-    📅 Asignación de Turnos
+    🚗 Sistema de Gestión de Taller - Recepción
   </h2>
 
-  <!-- Calendario -->
-  <div class="bg-white p-4 shadow-lg rounded-lg mb-8">
-    <div id="calendar"></div>
+  <!-- Alertas -->
+  <div id="alertContainer" class="mb-4"></div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Columna 1: Formulario de Ticket -->
+    <div class="lg:col-span-2">
+      <!-- SUGERENCIA INICIAL -->
+      <div id="sugerenciaInicialContainer" class="bg-white p-6 shadow-lg rounded-lg mb-6 hidden">
+        <h3 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">
+          🎯 Sugerencia del Sistema
+        </h3>
+        <div id="sugerenciaInicialContent">
+          <!-- Aquí se cargará la sugerencia inicial -->
+        </div>
+      </div>
+
+      <div class="bg-white p-6 shadow-lg rounded-lg mb-6">
+        <h3 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">
+          📝 Crear Nuevo Ticket
+        </h3>
+
+        <form id="formTicket" class="space-y-4">
+          <!-- Información del Cliente -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">
+                Nombre del cliente *
+              </label>
+              <input type="text" name="cliente_nombre" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500" required />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">
+                Cédula *
+              </label>
+              <input type="text" name="cliente_cedula" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500" required />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">
+                Placa del vehículo *
+              </label>
+              <input type="text" name="cliente_placa" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500" required />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">
+                Departamento de la placa *
+              </label>
+              <input type="text" name="cliente_departamento_placa" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500" required />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+              Teléfono de contacto *
+            </label>
+            <input type="text" name="cliente_telefono" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500" required />
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+              Motivo del servicio
+            </label>
+            <input type="text" name="motivo_servicio" placeholder="Ej: Cambio de aceite, reparación de frenos..." class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+              Observaciones
+            </label>
+            <textarea name="observaciones" rows="3" placeholder="Detalles adicionales del problema..." class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"></textarea>
+          </div>
+
+          <!-- OPCIONES DE ASIGNACIÓN -->
+          <div class="border-t pt-4">
+            <label class="block text-sm font-medium text-gray-700 mb-3">
+              🚀 ¿Cómo desea proceder?
+            </label>
+            
+            <!-- Opción 1: Asignación automática (Esperar ahora) -->
+            <div class="flex items-start space-x-3 mb-3 p-3 border border-green-300 rounded-lg bg-green-50">
+              <input type="radio" id="opcion_automatica" name="tipo_asignacion" value="automatica" class="mt-1 h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300" checked />
+              <div class="flex-1">
+                <label for="opcion_automatica" class="text-sm font-medium text-green-700">
+                  ⚡ Esperar ahora - Asignar automáticamente al mecánico sugerido
+                </label>
+                <p class="text-xs text-green-600 mt-1">El sistema asignará inmediatamente al mejor mecánico disponible</p>
+              </div>
+            </div>
+
+            <!-- Opción 2: Asignación manual (Elegir mecánico) -->
+            <div class="flex items-start space-x-3 mb-3 p-3 border border-blue-300 rounded-lg bg-blue-50">
+              <input type="radio" id="opcion_manual" name="tipo_asignacion" value="manual" class="mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300" />
+              <div class="flex-1">
+                <label for="opcion_manual" class="text-sm font-medium text-blue-700">
+                  👨‍🔧 Elegir mecánico específico
+                </label>
+                <p class="text-xs text-blue-600 mt-1">Seleccione un mecánico de la lista disponible</p>
+                
+                <!-- Selector de mecánicos (oculto inicialmente) -->
+                <div id="selectorMecanico" class="mt-2 hidden">
+                  <select name="mecanico_id" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500 text-sm">
+                    <option value="">-- Seleccione un mecánico --</option>
+                    <!-- Se llenará dinámicamente -->
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Opción 3: Reserva (Agendar para otro día) -->
+            <div class="flex items-start space-x-3 p-3 border border-purple-300 rounded-lg bg-purple-50">
+              <input type="radio" id="opcion_reserva" name="tipo_asignacion" value="reserva" class="mt-1 h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300" />
+              <div class="flex-1">
+                <label for="opcion_reserva" class="text-sm font-medium text-purple-700">
+                  📅 Agendar para otro día
+                </label>
+                <p class="text-xs text-purple-600 mt-1">Programar una cita para fecha futura</p>
+                
+                <!-- Selector de fecha para reserva (oculto inicialmente) -->
+                <div id="fechaReservaContainer" class="mt-2 hidden">
+                  <label class="block text-xs font-medium text-gray-700 mb-1">
+                    Fecha y hora deseada:
+                  </label>
+                  <input type="datetime-local" name="fecha_reserva" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-purple-500 text-sm" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex space-x-4 pt-4">
+            <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition flex items-center">
+              <span>🎫 Crear Ticket</span>
+            </button>
+            <button type="button" onclick="resetForm()" class="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition">
+              Limpiar
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Columna 2: Información en Tiempo Real -->
+    <div class="space-y-6">
+      <!-- Estado de Mecánicos -->
+      <div class="bg-white p-6 shadow-lg rounded-lg">
+        <h3 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">
+          🔧 Mecánicos Disponibles
+        </h3>
+        <div id="mecanicosContainer" class="space-y-3">
+          <div class="text-center text-gray-500">Cargando mecánicos...</div>
+        </div>
+      </div>
+
+      <!-- Cola de Tickets -->
+      <div class="bg-white p-6 shadow-lg rounded-lg">
+        <h3 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">
+          📋 Tickets en Cola
+        </h3>
+        <div id="colaContainer" class="space-y-2">
+          <div class="text-center text-gray-500">Cargando cola...</div>
+        </div>
+      </div>
+
+      <!-- Tickets Recientes -->
+      <div class="bg-white p-6 shadow-lg rounded-lg">
+        <h3 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">
+          ⏰ Tickets Recientes
+        </h3>
+        <div id="ticketsRecientesContainer" class="space-y-2">
+          <div class="text-center text-gray-500">Cargando tickets...</div>
+        </div>
+      </div>
+    </div>
   </div>
-
-  <!-- Formulario de asignación -->
-  <form
-    action="/asignar"
-    method="post"
-    class="bg-white p-6 shadow-lg rounded-lg space-y-4"
-  >
-    <h3 class="text-xl font-semibold text-gray-700 border-b pb-2">
-      Asignar nuevo turno
-    </h3>
-
-    <!-- Cliente -->
-    <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1">
-        Nombre del cliente:
-      </label>
-      <input
-        type="text"
-        name="cliente"
-        class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
-        required
-      />
-    </div>
-
-    <!-- Mecánico -->
-    <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1">
-        Asignar mecánico:
-      </label>
-      <select
-        name="mecanico"
-        class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
-        required
-      >
-        <% if (mecanicos && mecanicos.length > 0) { %>
-          <% mecanicos.forEach(m => { %>
-            <option value="<%= m.nombre %>">
-              <%= m.nombre %> (<%= m.especialidad %>)
-            </option>
-          <% }) %>
-        <% } else { %>
-          <option disabled>No hay mecánicos registrados</option>
-        <% } %>
-      </select>
-    </div>
-
-    <!-- Fecha y hora -->
-    <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1">
-        Fecha y hora del turno:
-      </label>
-      <input
-        type="text"
-        id="fechaHora"
-        name="fechaHora"
-        class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
-        required
-      />
-    </div>
-
-    <!-- Botón -->
-    <div class="pt-2 text-right">
-      <button
-        type="submit"
-        class="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 transition"
-      >
-        Asignar Turno
-      </button>
-    </div>
-  </form>
 </div>
 
-<!-- Flatpickr -->
-<link
-  rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
-/>
-<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-
 <script>
-  flatpickr("#fechaHora", {
-    enableTime: true,
-    dateFormat: "Y-m-d H:i",
-    minDate: "today",
-    time_24hr: true,
-    locale: "es",
-  });
-</script>
+  // Variables globales
+  let sugerenciaGlobal = null;
+  let mecanicosDisponibles = [];
 
-<!-- FullCalendar -->
-<link
-  href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/main.min.css"
-  rel="stylesheet"
-/>
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/main.min.js"></script>
+  // Cargar sugerencia inicial al cargar la página
+  async function cargarSugerenciaInicial() {
+    try {
+      const response = await fetch('/tickets/sugerencia-inicial');
+      
+      if (!response.ok) {
+        throw new Error(`Error HTTP: ${response.status}`);
+      }
+      
+      const result = await response.json();
+      
+      if (result.success && result.sugerencia) {
+        sugerenciaGlobal = result.sugerencia;
+        mostrarSugerenciaInicial(result.sugerencia);
+      }
+    } catch (error) {
+      console.error('Error al cargar sugerencia inicial:', error);
+    }
+  }
 
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    const calendarEl = document.getElementById("calendar");
-    const eventos = JSON.parse('<%- JSON.stringify(turnos || []) %>');
+  // Mostrar sugerencia inicial
+  function mostrarSugerenciaInicial(sugerencia) {
+    const container = document.getElementById('sugerenciaInicialContainer');
+    const content = document.getElementById('sugerenciaInicialContent');
+    
+    if (sugerencia.mecanico) {
+      let colorClass = 'border-yellow-400 bg-yellow-50';
+      let textoEstado = '🟡 Sugerencia Media';
+      
+      if (sugerencia.sugerencia === 'alta') {
+        colorClass = 'border-green-400 bg-green-50';
+        textoEstado = '🟢 Sugerencia Alta';
+      } else if (sugerencia.sugerencia === 'baja') {
+        colorClass = 'border-red-400 bg-red-50';
+        textoEstado = '🔴 Sugerencia Baja';
+      }
 
-    const eventosFormateados = eventos.map((t) => ({
-      title: `${t.cliente} - ${t.mecanico}`,
-      start: t.fechaHora, // ✅ Usa la fecha real del turno si la tienes
-    }));
+      content.innerHTML = `
+        <div class="border-2 ${colorClass} p-4 rounded-lg">
+          <div class="flex justify-between items-start mb-2">
+            <h4 class="font-semibold text-lg">${sugerencia.mecanico.nombre}</h4>
+            <span class="text-sm font-medium">${textoEstado}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-sm">
+            <div><span class="font-medium">Estado:</span> ${sugerencia.mecanico.estado}</div>
+            <div><span class="font-medium">Carga actual:</span> ${sugerencia.mecanico.carga_actual || 0}</div>
+            <div><span class="font-medium">Especialidad:</span> ${sugerencia.mecanico.especialidad}</div>
+            <div><span class="font-medium">Tiempo estimado:</span> ${sugerencia.tiempo_estimado || 0} min</div>
+          </div>
+          <p class="text-xs text-gray-600 mt-2">💡 Esta es la mejor opción si el cliente desea ser atendido inmediatamente</p>
+        </div>
+      `;
+      container.classList.remove('hidden');
+    } else {
+      content.innerHTML = `
+        <div class="border-2 border-red-400 bg-red-50 p-4 rounded-lg">
+          <p class="font-semibold">❌ No hay mecánicos disponibles</p>
+          <p class="text-sm mt-1">${sugerencia.motivo || 'Todos los mecánicos están ocupados o sobrecargados'}</p>
+        </div>
+      `;
+      container.classList.remove('hidden');
+    }
+  }
 
-    const calendar = new FullCalendar.Calendar(calendarEl, {
-      initialView: "dayGridMonth",
-      locale: "es",
-      height: "auto",
-      events: eventosFormateados,
+  // Manejar cambios en las opciones de asignación
+  document.querySelectorAll('input[name="tipo_asignacion"]').forEach(radio => {
+    radio.addEventListener('change', function() {
+      // Ocultar todos los selectores
+      document.getElementById('selectorMecanico').classList.add('hidden');
+      document.getElementById('fechaReservaContainer').classList.add('hidden');
+      
+      // Mostrar el selector correspondiente
+      if (this.value === 'manual') {
+        document.getElementById('selectorMecanico').classList.remove('hidden');
+        cargarMecanicosParaSelector();
+      } else if (this.value === 'reserva') {
+        document.getElementById('fechaReservaContainer').classList.remove('hidden');
+        // Establecer fecha mínima como hoy
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        document.querySelector('input[name="fecha_reserva"]').min = now.toISOString().slice(0, 16);
+      }
     });
+  });
 
-    calendar.render();
+  // Cargar mecánicos para el selector manual
+  async function cargarMecanicosParaSelector() {
+    try {
+      const response = await fetch('/api/mecanicos');
+      
+      if (!response.ok) {
+        throw new Error(`Error HTTP: ${response.status}`);
+      }
+      
+      const mecanicos = await response.json();
+      
+      const selector = document.querySelector('select[name="mecanico_id"]');
+      selector.innerHTML = '<option value="">-- Seleccione un mecánico --</option>';
+      
+      mecanicos.forEach(mecanico => {
+        const option = document.createElement('option');
+        option.value = mecanico._id;
+        
+        let estadoTexto = '';
+        if (mecanico.estado === 'libre') estadoTexto = '🟢 Libre';
+        else if (mecanico.estado === 'ocupado') estadoTexto = '🟡 Ocupado';
+        else if (mecanico.estado === 'en_pausa') estadoTexto = '🔵 En pausa';
+        else estadoTexto = '⚫ ' + mecanico.estado;
+        
+        option.textContent = `${mecanico.nombre} - ${mecanico.especialidad} (${estadoTexto})`;
+        selector.appendChild(option);
+      });
+    } catch (error) {
+      console.error('Error al cargar mecánicos para selector:', error);
+    }
+  }
+
+  // Manejar envío del formulario
+  document.getElementById('formTicket').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const submitBtn = this.querySelector('button[type="submit"]');
+    const originalText = submitBtn.innerHTML;
+    submitBtn.innerHTML = '⏳ Creando...';
+    submitBtn.disabled = true;
+
+    try {
+      const formData = new FormData(this);
+      const data = Object.fromEntries(formData);
+      
+      // Validaciones
+      if (data.tipo_asignacion === 'manual' && !data.mecanico_id) {
+        mostrarAlerta('❌ Por favor seleccione un mecánico', 'error');
+        submitBtn.innerHTML = originalText;
+        submitBtn.disabled = false;
+        return;
+      }
+      
+      if (data.tipo_asignacion === 'reserva' && !data.fecha_reserva) {
+        mostrarAlerta('❌ Por favor seleccione una fecha para la reserva', 'error');
+        submitBtn.innerHTML = originalText;
+        submitBtn.disabled = false;
+        return;
+      }
+
+      // Limpiar datos según el tipo de asignación
+      if (data.tipo_asignacion !== 'reserva') {
+        delete data.fecha_reserva;
+      }
+      if (data.tipo_asignacion !== 'manual') {
+        delete data.mecanico_id;
+      }
+
+      const response = await fetch('/tickets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+      });
+
+      const result = await response.json();
+      
+      if (result.success) {
+        mostrarAlerta('✅ ' + result.mensaje, 'success');
+        
+        // Resetear formulario
+        this.reset();
+        resetOpcionesAsignacion();
+        
+        // Actualizar datos en tiempo real
+        cargarSugerenciaInicial();
+        cargarMecanicos();
+        cargarColaTickets();
+        cargarTicketsRecientes();
+      } else {
+        mostrarAlerta('❌ ' + result.error, 'error');
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      mostrarAlerta('❌ Error al crear el ticket', 'error');
+    } finally {
+      submitBtn.innerHTML = originalText;
+      submitBtn.disabled = false;
+    }
+  });
+
+  // Resetear opciones de asignación
+  function resetOpcionesAsignacion() {
+    document.getElementById('opcion_automatica').checked = true;
+    document.getElementById('selectorMecanico').classList.add('hidden');
+    document.getElementById('fechaReservaContainer').classList.add('hidden');
+  }
+
+  // Función para cargar mecánicos
+  async function cargarMecanicos() {
+    try {
+      const response = await fetch('/api/mecanicos');
+      
+      if (!response.ok) {
+        throw new Error(`Error HTTP: ${response.status}`);
+      }
+      
+      const mecanicos = await response.json();
+      
+      const container = document.getElementById('mecanicosContainer');
+      
+      if (!mecanicos || mecanicos.length === 0) {
+        container.innerHTML = '<div class="text-center text-gray-500">No hay mecánicos registrados</div>';
+        return;
+      }
+
+      container.innerHTML = mecanicos.map(mecanico => {
+        // Función para determinar color según estado
+        const getEstadoInfo = (estado) => {
+          const estadoLower = estado?.toLowerCase() || 'libre';
+          
+          if (estadoLower === 'libre' || estadoLower === 'disponible') {
+            return { color: 'bg-green-100 text-green-800', icon: '🟢' };
+          } else if (estadoLower === 'ocupado') {
+            return { color: 'bg-yellow-100 text-yellow-800', icon: '🟡' };
+          } else if (estadoLower.includes('pausa')) {
+            return { color: 'bg-blue-100 text-blue-800', icon: '🔵' };
+          } else if (estadoLower === 'ausente') {
+            return { color: 'bg-red-100 text-red-800', icon: '🔴' };
+          } else {
+            return { color: 'bg-gray-100 text-gray-800', icon: '⚫' };
+          }
+        };
+
+        const estadoInfo = getEstadoInfo(mecanico.estado);
+
+        return `
+          <div class="border border-gray-200 rounded-lg p-3">
+            <div class="flex justify-between items-center mb-2">
+              <span class="font-semibold">${mecanico.nombre}</span>
+              <span class="text-xs ${estadoInfo.color} px-2 py-1 rounded-full">
+                ${estadoInfo.icon} ${mecanico.estado}
+              </span>
+            </div>
+            <div class="text-sm text-gray-600 space-y-1">
+              <div>🔧 ${mecanico.especialidad}</div>
+              <div>📊 Carga: ${mecanico.carga_actual || 0} tickets</div>
+              ${mecanico.telefono_contacto ? `<div>📞 ${mecanico.telefono_contacto}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    } catch (error) {
+      console.error('Error al cargar mecánicos:', error);
+      document.getElementById('mecanicosContainer').innerHTML = 
+        '<div class="text-center text-red-500">Error al cargar mecánicos: ' + error.message + '</div>';
+    }
+  }
+
+  // Función para cargar cola de tickets
+  async function cargarColaTickets() {
+    try {
+      const response = await fetch('/tickets?estado=en_cola');
+      
+      if (!response.ok) {
+        throw new Error(`Error HTTP: ${response.status}`);
+      }
+      
+      const result = await response.json();
+      
+      const container = document.getElementById('colaContainer');
+      
+      if (result.success && result.tickets && result.tickets.length > 0) {
+        container.innerHTML = result.tickets.map(ticket => `
+          <div class="border border-gray-200 rounded-lg p-3">
+            <div class="flex justify-between items-center mb-1">
+              <span class="font-medium">${ticket.cliente_nombre}</span>
+              <span class="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                Posición: ${ticket.posicion_cola || 'N/A'}
+              </span>
+            </div>
+            <div class="text-sm text-gray-600">
+              <div>🚗 ${ticket.cliente_placa} - ${ticket.cliente_departamento_placa}</div>
+              <div>📝 ${ticket.motivo_servicio || 'Sin descripción'}</div>
+            </div>
+          </div>
+        `).join('');
+      } else {
+        container.innerHTML = '<div class="text-center text-gray-500">No hay tickets en cola</div>';
+      }
+    } catch (error) {
+      console.error('Error al cargar cola:', error);
+      document.getElementById('colaContainer').innerHTML = 
+        '<div class="text-center text-red-500">Error al cargar cola: ' + error.message + '</div>';
+    }
+  }
+
+  // Función para cargar tickets recientes
+  async function cargarTicketsRecientes() {
+    try {
+      const response = await fetch('/tickets?limit=5');
+      
+      if (!response.ok) {
+        throw new Error(`Error HTTP: ${response.status}`);
+      }
+      
+      const result = await response.json();
+      
+      const container = document.getElementById('ticketsRecientesContainer');
+      
+      if (result.success && result.tickets && result.tickets.length > 0) {
+        container.innerHTML = result.tickets.slice(0, 5).map(ticket => {
+          let estadoColor = 'bg-gray-100 text-gray-800';
+          if (ticket.estado === 'asignado') estadoColor = 'bg-yellow-100 text-yellow-800';
+          if (ticket.estado === 'en_progreso') estadoColor = 'bg-blue-100 text-blue-800';
+          if (ticket.estado === 'finalizado') estadoColor = 'bg-green-100 text-green-800';
+          
+          return `
+            <div class="border border-gray-200 rounded-lg p-2">
+              <div class="flex justify-between items-center mb-1">
+                <span class="font-medium text-sm">${ticket.cliente_nombre}</span>
+                <span class="text-xs ${estadoColor} px-2 py-1 rounded-full">${ticket.estado}</span>
+              </div>
+              <div class="text-xs text-gray-600">
+                🚗 ${ticket.cliente_placa} • ⏱ ${new Date(ticket.createdAt).toLocaleTimeString()}
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        container.innerHTML = '<div class="text-center text-gray-500">No hay tickets recientes</div>';
+      }
+    } catch (error) {
+      console.error('Error al cargar tickets recientes:', error);
+      document.getElementById('ticketsRecientesContainer').innerHTML = 
+        '<div class="text-center text-red-500">Error al cargar tickets: ' + error.message + '</div>';
+    }
+  }
+
+  // Función para mostrar alertas
+  function mostrarAlerta(mensaje, tipo) {
+    const container = document.getElementById('alertContainer');
+    const alertClass = tipo === 'success' ? 'bg-green-100 border-green-400 text-green-700' : 'bg-red-100 border-red-400 text-red-700';
+    
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `border ${alertClass} px-4 py-3 rounded relative mb-4`;
+    alertDiv.innerHTML = `
+      <span class="block sm:inline">${mensaje}</span>
+      <button onclick="this.parentElement.remove()" class="absolute top-0 right-0 px-4 py-3">
+        <span class="text-2xl">&times;</span>
+      </button>
+    `;
+    
+    container.appendChild(alertDiv);
+    
+    // Auto-remover después de 5 segundos
+    setTimeout(() => {
+      if (alertDiv.parentElement) {
+        alertDiv.remove();
+      }
+    }, 5000);
+  }
+
+  // Función para resetear formulario
+  function resetForm() {
+    document.getElementById('formTicket').reset();
+    resetOpcionesAsignacion();
+  }
+
+  // Cargar datos iniciales al cargar la página
+  document.addEventListener('DOMContentLoaded', function() {
+    cargarSugerenciaInicial();
+    cargarMecanicos();
+    cargarColaTickets();
+    cargarTicketsRecientes();
+    
+    // Actualizar cada 30 segundos
+    setInterval(() => {
+      cargarSugerenciaInicial();
+      cargarMecanicos();
+      cargarColaTickets();
+      cargarTicketsRecientes();
+    }, 30000);
   });
 </script>
 
