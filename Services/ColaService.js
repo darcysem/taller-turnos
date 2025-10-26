@@ -2,14 +2,15 @@ import { Ticket } from '../models/Ticket.js';
 
 class ColaService {
   constructor() {
-    this.cola = []; // En memoria por ahora, podemos migrar a Redis después
+    this.cola = []; // Guardamos en memoria por ahora, luego podemos usar Redis
   }
 
   async agregarTicket(ticketId) {
+    // Agregamos el ticket al final de la cola
     this.cola.push(ticketId);
     const posicion = this.cola.length;
     
-    // Actualizar la posición en la base de datos
+    // Actualizamos la posicion en la base de datos
     await Ticket.findByIdAndUpdate(ticketId, { 
       posicion_cola: posicion,
       estado: 'en_cola'
@@ -19,26 +20,31 @@ class ColaService {
   }
 
   async siguienteTicket() {
+    // Si no hay tickets, devolvemos null
     if (this.cola.length === 0) return null;
     
+    // Tomamos el primer ticket de la cola
     const ticketId = this.cola.shift();
     
-    // Actualizar posiciones de los tickets restantes
+    // Actualizamos las posiciones de los que quedan
     this.actualizarPosiciones();
     
     return ticketId;
   }
 
   async posicionEnCola(ticketId) {
+    // Buscamos donde esta el ticket en la cola
     const index = this.cola.indexOf(ticketId);
     return index !== -1 ? index + 1 : null;
   }
 
   async longitudCola() {
+    // Cuantos tickets hay en cola
     return this.cola.length;
   }
 
   actualizarPosiciones() {
+    // Actualizamos la posicion de cada ticket en la base de datos
     this.cola.forEach(async (ticketId, index) => {
       await Ticket.findByIdAndUpdate(ticketId, { 
         posicion_cola: index + 1 
@@ -48,33 +54,34 @@ class ColaService {
 
   async procesarColaAutomaticamente() {
   try {
-    // Si hay tickets en cola y mecánicos disponibles
+    // Si no hay tickets, no hacemos nada
     if (this.cola.length === 0) return;
 
+    // Preguntamos que mecanico esta disponible
     const sugerencia = await MotorSugerenciaService.sugerirMecanico();
     if (!sugerencia.mecanico) return;
 
-    // Tomar el primer ticket de la cola (FIFO)
+    // Tomamos el primer ticket de la cola
     const ticketId = this.cola[0];
     const ticket = await Ticket.findById(ticketId);
     
+    // Si el ticket ya no esta en cola, lo quitamos
     if (!ticket || ticket.estado !== 'en_cola') {
-      // Si el ticket ya no está en cola, quitarlo
       this.cola.shift();
       this.actualizarPosiciones();
       return;
     }
 
-    // Asignar el ticket al mecánico disponible
+    // Asignamos el ticket al mecanico disponible
     await ticket.marcarAsignado(sugerencia.mecanico._id);
     
-    // Incrementar carga del mecánico
+    // Aumentamos la carga de trabajo del mecanico
     const mecanico = await Mecanico.findById(sugerencia.mecanico._id);
     if (mecanico) {
       await mecanico.incrementarCarga();
     }
 
-    // Crear sesión de trabajo
+    // Creamos una nueva sesion de trabajo
     const sesion = new SesionTrabajo({
       ticket_id: ticketId,
       mecanico_id: sugerencia.mecanico._id,
@@ -82,18 +89,18 @@ class ColaService {
     });
     await sesion.save();
 
-    // Remover de la cola
+    // Quitamos el ticket de la cola
     this.cola.shift();
     await this.actualizarPosiciones();
 
-    console.log(`✅ Ticket ${ticketId} asignado automáticamente desde cola a ${sugerencia.mecanico.nombre}`);
+    console.log(`✅ Ticket ${ticketId} asignado automaticamente desde cola a ${sugerencia.mecanico.nombre}`);
     
   } catch (error) {
-    console.error('Error en procesamiento automático de cola:', error);
+    console.error('Error en procesamiento automatico de cola:', error);
   }
 }
 
-  // Para reiniciar la cola desde la base de datos al iniciar el servidor
+  // Para cargar la cola desde la base de datos cuando inicia el servidor
   async inicializarDesdeBD() {
     const ticketsEnCola = await Ticket.find({ 
       estado: 'en_cola' 
@@ -103,6 +110,5 @@ class ColaService {
   }
 }
 
-
-
+// Exportamos una sola instancia del servicio
 export default new ColaService();

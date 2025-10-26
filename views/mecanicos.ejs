@@ -2,10 +2,10 @@
 
 <div class="container mx-auto max-w-7xl p-6">
   <h2 class="text-3xl font-bold mb-6 text-blue-800 text-center">
-    🔧 Gestión de Mecánicos - Vista Detallada
+    🔧 Gestion de Mecanicos - Vista Detallada
   </h2>
 
-  <!-- Resumen de Estados -->
+  <!-- Resumen de estados de los mecanicos -->
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
     <div class="bg-green-100 border border-green-300 p-4 rounded-lg text-center">
       <div class="text-2xl font-bold text-green-800" id="contadorLibres">0</div>
@@ -25,7 +25,7 @@
     </div>
   </div>
 
-  <!-- Tabla de Mecánicos -->
+  <!-- Tabla que muestra todos los mecanicos -->
   <div class="bg-white shadow-lg rounded-lg overflow-hidden mb-6">
     <div class="p-4 border-b bg-blue-700 text-white">
       <h3 class="text-xl font-semibold">📊 Estado en Tiempo Real</h3>
@@ -34,35 +34,35 @@
       <table class="min-w-full border border-gray-300">
         <thead class="bg-blue-600 text-white">
           <tr>
-            <th class="py-3 px-4 text-left">Mecánico</th>
+            <th class="py-3 px-4 text-left">Mecanico</th>
             <th class="py-3 px-4 text-left">Estado</th>
             <th class="py-3 px-4 text-left">Carga</th>
             <th class="py-3 px-4 text-left">Tiempo Restante</th>
-            <th class="py-3 px-4 text-left">Sesión Activa</th>
+            <th class="py-3 px-4 text-left">Sesion Activa</th>
           </tr>
         </thead>
         <tbody id="tablaMecanicos">
           <tr>
-            <td colspan="5" class="text-center py-4 text-gray-500">Cargando mecánicos...</td>
+            <td colspan="5" class="text-center py-4 text-gray-500">Cargando mecanicos...</td>
           </tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <!-- Gestión de Estados -->
+  <!-- Seccion para cambiar estados de los mecanicos -->
   <div class="bg-white shadow-lg rounded-lg overflow-hidden mb-6">
     <div class="p-4 border-b bg-purple-700 text-white">
-      <h3 class="text-xl font-semibold">⚙️ Gestión de Estados</h3>
+      <h3 class="text-xl font-semibold">⚙️ Gestion de Estados</h3>
     </div>
     <div class="p-4">
       <div id="gestionEstadosContainer">
-        <div class="text-center text-gray-500">Cargando gestión de estados...</div>
+        <div class="text-center text-gray-500">Cargando gestion de estados...</div>
       </div>
     </div>
   </div>
 
-  <!-- Información Adicional -->
+  <!-- Explicacion de lo que significa cada estado -->
   <div class="mt-6 bg-gray-50 p-4 rounded-lg">
     <h3 class="font-semibold text-gray-700 mb-2">📋 Leyenda de Estados:</h3>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
@@ -72,11 +72,11 @@
       </div>
       <div class="flex items-center">
         <span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs mr-2">🟡 Ocupado</span>
-        <span>Trabajando en un vehículo</span>
+        <span>Trabajando en un vehiculo</span>
       </div>
       <div class="flex items-center">
         <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs mr-2">🔵 En Pausa</span>
-        <span>Sesión en pausa (disponible para otros trabajos)</span>
+        <span>Sesion en pausa (disponible para otros trabajos)</span>
       </div>
       <div class="flex items-center">
         <span class="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs mr-2">🔴 Ausente</span>
@@ -87,10 +87,10 @@
 </div>
 
 <script>
-  // Variables globales
+  // Guardamos todos los mecanicos aqui
   let todosLosMecanicos = [];
 
-  // Cargar datos de mecánicos
+  // Funcion para cargar los datos de los mecanicos
   async function cargarMecanicos() {
     try {
       const response = await fetch('/mecanicos/api/detallados');
@@ -107,23 +107,23 @@
       actualizarGestionEstados(mecanicos);
       
     } catch (error) {
-      console.error('Error al cargar mecánicos:', error);
+      console.error('Error al cargar mecanicos:', error);
       document.getElementById('tablaMecanicos').innerHTML = 
-        '<tr><td colspan="5" class="text-center py-4 text-red-500">Error al cargar mecánicos: ' + error.message + '</td></tr>';
+        '<tr><td colspan="5" class="text-center py-4 text-red-500">Error al cargar mecanicos: ' + error.message + '</td></tr>';
     }
   }
 
-  // Actualizar tabla de mecánicos
+  // Funcion para actualizar la tabla con los datos de los mecanicos
   function actualizarTablaMecanicos(mecanicos) {
     const tbody = document.getElementById('tablaMecanicos');
     
     if (!mecanicos || mecanicos.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">No hay mecánicos registrados</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">No hay mecanicos registrados</td></tr>';
       return;
     }
 
     tbody.innerHTML = mecanicos.map(mecanico => {
-      // Determinar color del estado
+      // Definimos el color segun el estado del mecanico
       const getEstadoInfo = (estado) => {
         const estadoLower = estado?.toLowerCase() || 'libre';
         
@@ -142,7 +142,7 @@
 
       const estadoInfo = getEstadoInfo(mecanico.estado);
       
-      // Información de sesión activa
+      // Informacion sobre la sesion de trabajo activa
       let sesionInfo = '<span class="text-gray-400 text-sm">—</span>';
       let tiempoRestante = '<span class="text-gray-400 text-sm">—</span>';
       
@@ -198,7 +198,7 @@
     }).join('');
   }
 
-  // Actualizar contadores
+  // Funcion para actualizar los numeros de cada estado
   function actualizarContadores(mecanicos) {
     const libres = mecanicos.filter(m => m.estado === 'libre' && !m.tiene_sesion_activa).length;
     const ocupados = mecanicos.filter(m => m.estado === 'ocupado' || m.tiene_sesion_activa).length;
@@ -211,12 +211,12 @@
     document.getElementById('contadorAusentes').textContent = ausentes;
   }
 
-  // Actualizar gestión de estados
+  // Funcion para actualizar la seccion de cambiar estados
   function actualizarGestionEstados(mecanicos) {
     const container = document.getElementById('gestionEstadosContainer');
     
     if (!mecanicos || mecanicos.length === 0) {
-      container.innerHTML = '<div class="text-center text-gray-500">No hay mecánicos para gestionar</div>';
+      container.innerHTML = '<div class="text-center text-gray-500">No hay mecanicos para gestionar</div>';
       return;
     }
 
@@ -258,11 +258,11 @@
     `;
   }
 
-  // Cargar datos iniciales
+  // Cuando la pagina carga, ejecutamos estas funciones
   document.addEventListener('DOMContentLoaded', function() {
     cargarMecanicos();
     
-    // Actualizar cada 30 segundos
+    // Actualizamos cada 30 segundos para tener datos frescos
     setInterval(() => {
       cargarMecanicos();
     }, 30000);

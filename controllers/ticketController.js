@@ -5,7 +5,7 @@ import { Mecanico } from '../models/Mecanico.js';
 import MotorSugerenciaService from '../Services/MotorSugerenciaService.js';
 import ColaService from '../Services/ColaService.js';
 
-// Función auxiliar para crear sesión de trabajo
+// Funcion para crear una nueva sesion de trabajo
 async function crearSesionTrabajo(ticketId, mecanicoId) {
   const sesion = new SesionTrabajo({
     ticket_id: ticketId,
@@ -16,7 +16,7 @@ async function crearSesionTrabajo(ticketId, mecanicoId) {
   return sesion;
 }
 
-// Obtener sugerencia inicial
+// Obtener sugerencia de mecanico al inicio
 export const obtenerSugerenciaInicial = async (req, res) => {
   try {
     const sugerencia = await MotorSugerenciaService.sugerirMecanico();
@@ -30,7 +30,7 @@ export const obtenerSugerenciaInicial = async (req, res) => {
   }
 };
 
-// Función principal para crear ticket - COMPLETAMENTE CORREGIDA
+// Funcion principal para crear un nuevo ticket
 export const crearTicket = async (req, res) => {
   try {
     const { 
@@ -46,9 +46,9 @@ export const crearTicket = async (req, res) => {
       fecha_reserva
     } = req.body;
 
-    console.log('Datos recibidos - Tipo asignación:', tipo_asignacion);
+    console.log('Datos recibidos - Tipo asignacion:', tipo_asignacion);
 
-    // 1. Crear o buscar cliente
+    // 1. Buscar cliente existente o crear uno nuevo
     let cliente;
     try {
       cliente = await Cliente.buscarOCrear({
@@ -63,7 +63,7 @@ export const crearTicket = async (req, res) => {
       cliente = null;
     }
 
-    // 2. Crear ticket base PRIMERO (esto es clave)
+    // 2. Crear el ticket base primero
     const ticketData = {
       cliente_id: cliente ? cliente._id : null,
       cliente_nombre,
@@ -79,41 +79,41 @@ export const crearTicket = async (req, res) => {
     let mensaje = 'Ticket creado';
     let asignacionResultado = null;
 
-    // CREAR EL TICKET PRIMERO para tener el ID disponible
+    // Crear el ticket primero para tener su ID
     const ticket = new Ticket(ticketData);
     await ticket.save();
 
-    // 3. Procesar según el tipo de asignación (AHORA con ticket._id disponible)
+    // 3. Decidir que hacer con el ticket segun el tipo de asignacion
     switch (tipo_asignacion) {
       case 'automatica':
-        // Asignación automática al mejor mecánico disponible
+        // El sistema elige el mejor mecanico disponible
         const sugerencia = await MotorSugerenciaService.sugerirMecanico();
         if (sugerencia.mecanico) {
-          // Actualizar ticket con la asignación
+          // Asignar el ticket al mecanico sugerido
           await ticket.marcarAsignado(sugerencia.mecanico._id);
           
-          // Incrementar carga del mecánico
+          // Aumentar la carga de trabajo del mecanico
           const mecanico = await Mecanico.findById(sugerencia.mecanico._id);
           if (mecanico) {
             await mecanico.incrementarCarga();
           }
           
-          // Crear sesión de trabajo CON el ticket_id ya disponible
+          // Crear sesion de trabajo
           const sesion = await crearSesionTrabajo(ticket._id, sugerencia.mecanico._id);
           asignacionResultado = { sesion };
           
-          mensaje = `Ticket creado y asignado automáticamente a ${sugerencia.mecanico.nombre}`;
+          mensaje = `Ticket creado y asignado automaticamente a ${sugerencia.mecanico.nombre}`;
         } else {
-          // Si no hay mecánicos disponibles, poner en cola
+          // Si no hay mecanicos, poner en cola de espera
           ticket.estado = 'en_cola';
           await ticket.save();
           await ColaService.agregarTicket(ticket._id);
-          mensaje = 'Ticket creado y agregado a la cola (no hay mecánicos disponibles)';
+          mensaje = 'Ticket creado y agregado a la cola (no hay mecanicos disponibles)';
         }
         break;
 
       case 'manual':
-        // Asignación manual a mecánico específico
+        // Asignar a un mecanico especifico elegido por el usuario
         if (mecanico_id) {
           await ticket.marcarAsignado(mecanico_id);
           
@@ -122,35 +122,37 @@ export const crearTicket = async (req, res) => {
             await mecanico.incrementarCarga();
             mensaje = `Ticket creado y asignado manualmente a ${mecanico.nombre}`;
             
-            // Crear sesión de trabajo
+            // Crear sesion de trabajo
             const sesion = await crearSesionTrabajo(ticket._id, mecanico_id);
             asignacionResultado = { sesion };
           }
         } else {
+          // Si no se eligio mecanico, poner en cola
           ticket.estado = 'en_cola';
           await ticket.save();
           await ColaService.agregarTicket(ticket._id);
-          mensaje = 'Ticket creado y agregado a la cola (no se seleccionó mecánico)';
+          mensaje = 'Ticket creado y agregado a la cola (no se selecciono mecanico)';
         }
         break;
 
       case 'reserva':
-        // Reserva para fecha futura
+        // Crear una reserva para fecha futura
         if (fecha_reserva) {
           ticket.es_reserva = true;
           ticket.fecha_reserva = new Date(fecha_reserva);
           await ticket.save();
           mensaje = `Reserva creada para ${new Date(fecha_reserva).toLocaleString()}`;
         } else {
+          // Si no hay fecha, poner en cola
           ticket.estado = 'en_cola';
           await ticket.save();
           await ColaService.agregarTicket(ticket._id);
-          mensaje = 'Ticket creado y agregado a la cola (no se especificó fecha de reserva)';
+          mensaje = 'Ticket creado y agregado a la cola (no se especifico fecha de reserva)';
         }
         break;
 
       default:
-        // Por defecto, poner en cola
+        // Por defecto, poner en cola de espera
         ticket.estado = 'en_cola';
         await ticket.save();
         await ColaService.agregarTicket(ticket._id);
@@ -174,12 +176,13 @@ export const crearTicket = async (req, res) => {
   }
 };
 
-// Listar tickets
+// Obtener lista de tickets
 export const listarTickets = async (req, res) => {
   try {
     const { estado, limit } = req.query;
     let filtro = {};
     
+    // Filtrar por estado si se especifica
     if (estado) {
       filtro.estado = estado;
     }
@@ -189,6 +192,7 @@ export const listarTickets = async (req, res) => {
       .populate('mecanico_id')
       .sort({ fecha_creacion: -1 });
 
+    // Limitar cantidad si se especifica
     if (limit) {
       query = query.limit(parseInt(limit));
     }
@@ -202,7 +206,7 @@ export const listarTickets = async (req, res) => {
   }
 };
 
-// Obtener ticket específico
+// Obtener un ticket especifico
 export const obtenerTicket = async (req, res) => {
   try {
     const { id } = req.params;
@@ -221,7 +225,7 @@ export const obtenerTicket = async (req, res) => {
   }
 };
 
-// Asignar ticket manualmente
+// Asignar un ticket a un mecanico manualmente
 export const asignarTicket = async (req, res) => {
   try {
     const { ticketId, mecanicoId } = req.body;
@@ -231,19 +235,19 @@ export const asignarTicket = async (req, res) => {
       return res.status(404).json({ success: false, error: 'Ticket no encontrado' });
     }
 
-    // Marcar ticket como asignado
+    // Marcar ticket como asignado al mecanico
     await ticket.marcarAsignado(mecanicoId);
 
-    // Incrementar carga del mecánico
+    // Aumentar carga de trabajo del mecanico
     const mecanico = await Mecanico.findById(mecanicoId);
     if (mecanico) {
       await mecanico.incrementarCarga();
     }
 
-    // Crear sesión de trabajo
+    // Crear sesion de trabajo
     const sesion = await crearSesionTrabajo(ticketId, mecanicoId);
 
-    // Remover de la cola si estaba en ella
+    // Quitar de la cola si estaba ahi
     const posicion = await ColaService.posicionEnCola(ticketId);
     if (posicion) {
       const index = ColaService.cola.indexOf(ticketId);
@@ -266,7 +270,7 @@ export const asignarTicket = async (req, res) => {
   }
 };
 
-// Dashboard del recepcionista
+// Obtener datos para el dashboard del recepcionista
 export const obtenerDashboard = async (req, res) => {
   try {
     const [ticketsEnCola, mecanicos, sugerencia] = await Promise.all([

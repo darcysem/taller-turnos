@@ -3,28 +3,36 @@ import { SesionTrabajo } from '../models/SesionTrabajo.js';
 
 class MotorSugerenciaService {
   constructor() {
+    // Tiempo que dura cada turno de trabajo
     this.tiempoTurno = 25; // minutos
+    // Límite de trabajo antes de considerar sobrecarga
     this.umbralSobrecarga = 3;
   }
 
   async listarMecanicosDisponibles() {
-  // Buscar todos los mecánicos y filtrar después
-  const todosMecanicos = await Mecanico.find();
-  
-  return todosMecanicos.filter(mecanico => {
-    // Convertir estado a minúsculas para comparación
-    const estado = mecanico.estado?.toLowerCase() || 'libre';
-    const estaDisponible = estado === 'libre' || estado === 'disponible' || estado.includes('pausa');
-    const cargaAceptable = (mecanico.carga_actual || 0) < this.umbralSobrecarga;
+    // Obtenemos todos los mecánicos
+    const todosMecanicos = await Mecanico.find();
     
-    return estaDisponible && cargaAceptable;
-  });
-}
+    // Filtramos solo los que pueden trabajar ahora
+    return todosMecanicos.filter(mecanico => {
+      // Verificamos si su estado les permite trabajar
+      const estado = mecanico.estado?.toLowerCase() || 'libre';
+      const estaDisponible = estado === 'libre' || estado === 'disponible' || estado.includes('pausa');
+      
+      // Revisamos que no tengan demasiado trabajo
+      const cargaAceptable = (mecanico.carga_actual || 0) < this.umbralSobrecarga;
+      
+      // Solo incluimos si cumple ambas condiciones
+      return estaDisponible && cargaAceptable;
+    });
+  }
 
   async sugerirMecanico() {
     try {
+      // Obtenemos mecánicos que pueden trabajar
       const mecanicos = await this.listarMecanicosDisponibles();
       
+      // Si no hay nadie disponible, avisamos
       if (mecanicos.length === 0) {
         return { 
           mecanico: null, 
@@ -34,10 +42,12 @@ class MotorSugerenciaService {
         };
       }
 
-      // Calcular disponibilidad para cada mecánico
+      // Para cada mecánico, calculamos cuándo estará libre
       const mecanicosConDisponibilidad = await Promise.all(
         mecanicos.map(async (mecanico) => {
+          // Calculamos cuánto tiempo hasta que quede libre
           const tiempoDesocupacion = await this.calcularTiempoDesocupacion(mecanico._id);
+          // Le damos una puntuación según qué tan bueno es para asignarle trabajo
           const puntuacion = this.calcularPuntuacion(mecanico, tiempoDesocupacion);
           
           return {
@@ -48,26 +58,30 @@ class MotorSugerenciaService {
         })
       );
 
-      // Ordenar por mejor puntuación (mayor a menor)
+      // Ordenamos de mejor a peor opción
       const mecanicosOrdenados = mecanicosConDisponibilidad.sort((a, b) => 
         b.puntuacion - a.puntuacion
       );
 
+      // El mejor es el primero de la lista
       const mejorMecanico = mecanicosOrdenados[0];
       
-      // Determinar nivel de sugerencia por color
+      // Decidimos qué tan buena es la sugerencia
       let sugerencia = 'media';
+      // Si está libre y sin trabajo, es la mejor opción
       if (mejorMecanico.estado === 'libre' && mejorMecanico.carga_actual === 0) {
         sugerencia = 'alta';
       } else if (mejorMecanico.puntuacion < 5) {
+        // Si tiene baja puntuación, es opción débil
         sugerencia = 'baja';
       }
 
+      // Devolvemos la sugerencia con alternativas
       return {
         mecanico: mejorMecanico,
         sugerencia: sugerencia,
         tiempo_estimado: mejorMecanico.tiempo_desocupacion,
-        alternativas: mecanicosOrdenados.slice(1, 3) // Top 3
+        alternativas: mecanicosOrdenados.slice(1, 3) // También mostramos otras opciones
       };
     } catch (error) {
       console.error('Error en sugerirMecanico:', error);
@@ -75,56 +89,55 @@ class MotorSugerenciaService {
     }
   }
 
-  async listarMecanicosDisponibles() {
-    return await Mecanico.find({
-      estado: { $in: ['libre', 'ocupado'] }
-    });
-  }
-
   async calcularTiempoDesocupacion(mecanicoId) {
+    // Buscamos las tareas que está haciendo el mecánico
     const sesionesActivas = await SesionTrabajo.find({
       mecanico_id: mecanicoId,
       estado: { $in: ['iniciada', 'en_pausa'] }
     }).populate('ticket_id');
     
+    // Si no tiene tareas activas, está libre ahora
     if (sesionesActivas.length === 0) {
-      return 0; // Ya está libre
+      return 0;
     }
 
-    // Calcular tiempo restante de sesiones activas
+    // Calculamos cuánto tiempo falta para que termine sus tareas
     let tiempoTotal = 0;
     for (const sesion of sesionesActivas) {
       if (sesion.estado === 'en_pausa') {
-        // Si está en pausa, asumimos que puede reanudar inmediatamente
+        // Si está pausado, asumimos el tiempo completo del turno
         tiempoTotal += sesion.tiempo_estimado_min || this.tiempoTurno;
       } else {
-        // Calcular tiempo transcurrido y restante
+        // Calculamos cuánto tiempo lleva trabajando y cuánto le falta
         const tiempoTranscurrido = (new Date() - sesion.inicio) / (1000 * 60);
         const tiempoRestante = Math.max(0, (sesion.tiempo_estimado_min || this.tiempoTurno) - tiempoTranscurrido);
         tiempoTotal += tiempoRestante;
       }
     }
 
+    // Redondeamos hacia arriba el tiempo total
     return Math.ceil(tiempoTotal);
   }
 
   calcularPuntuacion(mecanico, tiempoDesocupacion) {
-    let puntuacion = 10; // Puntuación base
+    // Empezamos con una puntuación base
+    let puntuacion = 10;
 
-    // Penalizar por carga actual
+    // Menos puntos si ya tiene mucho trabajo
     puntuacion -= mecanico.carga_actual * 2;
 
-    // Penalizar por tiempo de desocupación
+    // Menos puntos si tardará mucho en quedar libre
     puntuacion -= tiempoDesocupacion / 5;
 
-    // Bonus si está libre
+    // Más puntos si está completamente libre
     if (mecanico.estado === 'libre') {
       puntuacion += 5;
     }
 
+    // La puntuación nunca puede ser negativa
     return Math.max(0, puntuacion);
   }
 }
 
-
+// Exportamos una única instancia del servicio
 export default new MotorSugerenciaService();
