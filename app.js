@@ -9,6 +9,8 @@ import mecanicoRoutes from './routes/mecanicoRoutes.js';
 // import turnoRoutes from './routes/turnoRoutes.js';
 import clienteRoutes from './routes/clienteRoutes.js';
 import ticketRoutes from './routes/ticketRoutes.js'; // Nuevas rutas de tickets
+import estadoRoutes from './routes/estadoRoutes.js';
+console.log("✅ estadoRoutes cargado correctamente");
 
 // Services
 import ColaService from './Services/ColaService.js';
@@ -29,6 +31,43 @@ app.get('/api/mecanicos', async (req, res) => {
   }
 });
 
+
+// Configuración de paths
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// URL de conexión
+const uri = "mongodb+srv://ingdarcyembus_db_user:8Y6QXJ9DazJLw88w@bdtallermecanico.koje0pu.mongodb.net/mibasededatos?retryWrites=true&w=majority&appName=bdtallermecanico";
+
+// Middlewares
+app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.json()); // Para parsear application/json
+app.use(express.static(path.join(__dirname, "public")));
+
+// Motor de vistas
+app.set("view engine", "ejs");
+app.set("views", path.join(__dirname, "views"));
+
+// Rutas principales
+//app.use("/", turnoRoutes); // Mantenemos temporalmente las rutas antiguas
+app.use("/mecanicos", mecanicoRoutes);
+app.use("/cliente", clienteRoutes);
+app.use("/tickets", ticketRoutes); // Nuevas rutas de tickets
+app.use("/estados", estadoRoutes);
+
+// Ruta de inicio - redirigir al dashboard de tickets
+app.get("/", (req, res) => {
+  res.redirect("/tickets/dashboard");
+});
+
+// Ruta de prueba para verificar que todo funciona
+app.get("/health", (req, res) => {
+  res.json({ 
+    status: "OK", 
+    message: "Sistema de Taller funcionando",
+    timestamp: new Date().toISOString()
+  });
+});
 
 // En app.js, después de la ruta /api/mecanicos, agregar:
 
@@ -74,44 +113,6 @@ app.get('/api/mecanicos-detallados', async (req, res) => {
   }
 });
 
-
-
-// Configuración de paths
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-// URL de conexión
-const uri = "mongodb+srv://ingdarcyembus_db_user:8Y6QXJ9DazJLw88w@bdtallermecanico.koje0pu.mongodb.net/mibasededatos?retryWrites=true&w=majority&appName=bdtallermecanico";
-
-// Middlewares
-app.use(bodyParser.urlencoded({ extended: true }));
-app.use(express.json()); // Para parsear application/json
-app.use(express.static(path.join(__dirname, "public")));
-
-// Motor de vistas
-app.set("view engine", "ejs");
-app.set("views", path.join(__dirname, "views"));
-
-// Rutas principales
-//app.use("/", turnoRoutes); // Mantenemos temporalmente las rutas antiguas
-app.use("/mecanicos", mecanicoRoutes);
-app.use("/cliente", clienteRoutes);
-app.use("/tickets", ticketRoutes); // Nuevas rutas de tickets
-
-// Ruta de inicio - redirigir al dashboard de tickets
-app.get("/", (req, res) => {
-  res.redirect("/tickets/dashboard");
-});
-
-// Ruta de prueba para verificar que todo funciona
-app.get("/health", (req, res) => {
-  res.json({ 
-    status: "OK", 
-    message: "Sistema de Taller funcionando",
-    timestamp: new Date().toISOString()
-  });
-});
-
 // Manejo de errores 404
 app.use((req, res) => {
   res.status(404).render('error', { 
@@ -119,7 +120,6 @@ app.use((req, res) => {
     titulo: 'Error 404'
   });
 });
-
 // 🔹 Función para iniciar el servidor solo si MongoDB está conectado
 async function startServer() {
   try {
