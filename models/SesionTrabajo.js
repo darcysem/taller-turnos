@@ -1,70 +1,166 @@
-import mongoose from 'mongoose';
+import mongoose from "mongoose";
+// Importamos los modelos necesarios para actualizar sus estados
+import { Mecanico } from "./Mecanico.js";
+import { Ticket } from "./Ticket.js";
 
-const sesionSchema = new mongoose.Schema({
-  // A que ticket pertenece esta sesion
-  ticket_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Ticket', required: true },
-  // Que mecanico esta trabajando
-  mecanico_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Mecanico', required: true },
-  // Cuando empezo la sesion
-  inicio: { type: Date, default: Date.now },
-  // Cuando termino la sesion
-  fin: { type: Date },
-  // Estado actual de la sesion
-  estado: { 
-    type: String, 
-    enum: ['iniciada', 'en_pausa', 'finalizada'],
-    default: 'iniciada'
-  },
-  // Cuanto tiempo se estima que va a durar
-  tiempo_estimado_min: { type: Number, default: 25 },
-  // Lista de pausas durante el trabajo
-  pausas: [{
-    // Tipo de pausa
-    tipo: { 
-      type: String, 
-      enum: ['falta_repuesto', 'falta_herramienta', 'descanso', 'motivo_personal', 'falla_tecnica', 'otro'] 
+// Schema de Pausas (incrustado)
+const pausaSchema = new mongoose.Schema(
+  {
+    inicio_pausa: { type: Date, default: Date.now },
+    fin_pausa: { type: Date },
+    tipo: {
+      type: String,
+      enum: [
+        "falta_repuesto",
+        "falta_herramienta",
+        "descanso",
+        "motivo_personal",
+        "falla_tecnica",
+        "otro",
+      ],
+      required: true,
     },
-    // Descripcion de la pausa
-    motivo: String,
-    // Cuando empezo la pausa
-    inicio_pausa: Date,
-    // Cuando termino la pausa
-    fin_pausa: Date,
-    // Cuanto duro la pausa en minutos
-    duracion_min: Number
-  }]
-}, { timestamps: true });
+    motivo: { type: String, required: true },
+  },
+  { _id: true, timestamps: true }
+);
 
-// Funciones que puede hacer una sesion
 
-// Poner la sesion en pausa
-sesionSchema.methods.iniciarPausa = function(tipo, motivo) {
-  this.estado = 'en_pausa';
-  this.pausas.push({
-    tipo,
-    motivo,
-    inicio_pausa: new Date()
-  });
-  return this.save();
-};
+const sesionTrabajoSchema = new mongoose.Schema(
+  {
+    ticket_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Ticket",
+      required: true,
+      index: true,
+    },
+    mecanico_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Mecanico",
+      required: true,
+      index: true,
+    },
+    inicio: { type: Date }, // <-- ELIMINADO 'default: Date.now'
+    fin: { type: Date },
+    estado: {
+      type: String,
+      // 'asignada' = En la cola del mecánico, no iniciada.
+      enum: ["asignada", "iniciada", "en_pausa", "finalizada"],
+      default: "asignada", // <-- CAMBIADO de 'iniciada'
+    },
+    tiempo_estimado_min: { type: Number, default: 25 },
+    extensiones: [
+      {
+        minutos_agregados: { type: Number, required: true },
+        motivo: { type: String, required: true },
+        fecha: { type: Date, default: Date.now },
+      },
+    ],
+    pausas: [pausaSchema],
+  },
+  { timestamps: true }
+);
 
-// Quitar la pausa y volver a trabajar
-sesionSchema.methods.finalizarPausa = function() {
-  if (this.estado === 'en_pausa' && this.pausas.length > 0) {
-    const pausaActual = this.pausas[this.pausas.length - 1];
-    pausaActual.fin_pausa = new Date();
-    pausaActual.duracion_min = (pausaActual.fin_pausa - pausaActual.inicio_pausa) / (1000 * 60);
-    
-    this.estado = 'iniciada';
+
+// --- Métodos de Lógica de Negocio ---
+
+
+sesionTrabajoSchema.methods.iniciar = async function () {
+  if (this.estado === "asignada") {
+    this.estado = "iniciada";
+    this.inicio = new Date(); // <-- ¡EL TIEMPO EMPIEZA AQUÍ!
+
+    // Actualizamos el ticket (esto es atómico, está bien)
+    await Ticket.findByIdAndUpdate(this.ticket_id, { estado: "en_progreso" });
+    return this.save(); // Guarda esta sesión
   }
-  return this.save();
+  throw new Error("La sesión solo se puede iniciar si está 'asignada'.");
 };
 
-// Terminar la sesion de trabajo
-sesionSchema.methods.finalizarSesion = function() {
-  this.estado = 'finalizada';
+
+sesionTrabajoSchema.methods.pausar = async function (tipo, motivo) {
+  if (this.estado === "iniciada") {
+    this.estado = "en_pausa";
+    this.pausas.push({
+      tipo: tipo,
+      motivo: motivo,
+      inicio_pausa: new Date(),
+    });
+
+    await Ticket.findByIdAndUpdate(this.ticket_id, { estado: "pausado" });
+    return this.save();
+  }
+  throw new Error("La sesión no se puede pausar si no está iniciada.");
+};
+
+sesionTrabajoSchema.methods.reanudar = async function () {
+  if (this.estado === "en_pausa") {
+    this.estado = "iniciada";
+
+    const pausaActiva = this.pausas.find((p) => !p.fin_pausa);
+    if (pausaActiva) {
+      pausaActiva.fin_pausa = new Date();
+    }
+
+    await Ticket.findByIdAndUpdate(this.ticket_id, { estado: "en_progreso" });
+    return this.save();
+  }
+  throw new Error("La sesión no se puede reanudar si no está en pausa.");
+};
+
+// (Sin cambios - Paso 8.2)
+sesionTrabajoSchema.methods.finalizar = async function () {
+  if (this.estado === "finalizada") {
+    throw new Error("Esta sesión ya estaba finalizada.");
+  }
+
+  this.estado = "finalizada";
   this.fin = new Date();
+
+  await Ticket.findByIdAndUpdate(this.ticket_id, { estado: "finalizado" });
+
+  try {
+    const mecanico = await Mecanico.findById(this.mecanico_id);
+    if (mecanico) {
+      mecanico.decrementarCarga(); // Carga Instantánea
+      mecanico.carga_historica_periodo += 1; // Carga de Equilibrio
+      await mecanico.save();
+    }
+  } catch (error) {
+    console.error(
+      `Error al actualizar carga del mecánico ${this.mecanico_id}`,
+      error
+    );
+  }
+
   return this.save();
 };
 
-export const SesionTrabajo = mongoose.model('SesionTrabajo', sesionSchema);
+// (Sin cambios)
+sesionTrabajoSchema.methods.extender = async function (
+  minutosExtra,
+  motivo
+) {
+  if (this.estado === "finalizada") {
+    throw new Error("No se puede extender una sesión finalizada.");
+  }
+
+  const minutosValidos = Math.max(0, parseInt(minutosExtra) || 0);
+
+  if (minutosValidos > 0) {
+    this.tiempo_estimado_min += minutosValidos;
+    this.extensiones.push({
+      minutos_agregados: minutosValidos,
+      motivo: motivo,
+      fecha: new Date(),
+    });
+
+    return this.save();
+  }
+  throw new Error("Los minutos a extender deben ser un número positivo.");
+};
+
+export const SesionTrabajo = mongoose.model(
+  "SesionTrabajo",
+  sesionTrabajoSchema
+);

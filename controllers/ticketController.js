@@ -1,282 +1,301 @@
-import { Ticket } from '../models/Ticket.js';
-import { Cliente } from '../models/Cliente.js';
-import { SesionTrabajo } from '../models/SesionTrabajo.js';
-import { Mecanico } from '../models/Mecanico.js';
-import MotorSugerenciaService from '../Services/MotorSugerenciaService.js';
-import ColaService from '../Services/ColaService.js';
+import mongoose from "mongoose";
+import { Ticket } from "../models/Ticket.js";
+import { Cliente } from "../models/Cliente.js";
+import { SesionTrabajo } from "../models/SesionTrabajo.js";
+import { Mecanico } from "../models/Mecanico.js";
+import MotorSugerenciaService from "../Services/MotorSugerenciaService.js";
+import ColaService from "../Services/ColaService.js";
 
-// Funcion para crear una nueva sesion de trabajo
-async function crearSesionTrabajo(ticketId, mecanicoId) {
-  const sesion = new SesionTrabajo({
-    ticket_id: ticketId,
-    mecanico_id: mecanicoId,
-    estado: 'iniciada'
-  });
-  await sesion.save();
-  return sesion;
+
+async function _realizarAsignacion(
+  ticket,
+  mecanicoId,
+  session,
+  crearSesion = true
+) {
+  const mecanico = await Mecanico.findById(mecanicoId).session(session);
+  if (!mecanico) {
+    throw new Error("Mecánico no encontrado.");
+  }
+
+  // (Bug Manual Asignación) Chequeamos si está ausente
+  if (mecanico.estado === 'ausente') {
+    throw new Error(`El mecánico ${mecanico.nombre} está 'ausente' y no puede recibir tickets.`);
+  }
+
+  ticket.marcarAsignado(mecanicoId);
+  mecanico.incrementarCarga(); // Aumenta la carga (ej. de 2 a 3)
+
+  let sesionDeTrabajo = null;
+  if (crearSesion) {
+    sesionDeTrabajo = new SesionTrabajo({
+      ticket_id: ticket._id,
+      mecanico_id: mecanicoId,
+      // estado: "iniciada", // <-- ELIMINADO. (Default ahora es 'asignada')
+    });
+    await sesionDeTrabajo.save({ session: session });
+  }
+
+  await ticket.save({ session: session });
+  await mecanico.save({ session: session });
+
+  await ColaService.quitarTicketDeCola(ticket._id);
+
+  return { mecanico, sesionDeTrabajo };
 }
 
-// Obtener sugerencia de mecanico al inicio
+
+
 export const obtenerSugerenciaInicial = async (req, res) => {
   try {
-    const sugerencia = await MotorSugerenciaService.sugerirMecanico();
+    const sugerencia = await MotorSugerenciaService.sugerirProximoDisponible();
     res.json({
       success: true,
-      sugerencia
+      sugerencia,
     });
   } catch (error) {
-    console.error('Error al obtener sugerencia inicial:', error);
-    res.status(500).json({ success: false, error: 'Error al obtener sugerencia' });
+    console.error("Error al obtener sugerencia inicial:", error);
+    res.status(500).json({ success: false, error: "Error al obtener sugerencia" });
   }
 };
 
 // Funcion principal para crear un nuevo ticket
 export const crearTicket = async (req, res) => {
+  const session = await mongoose.startSession();
+  let ticketCreado = null;
+  let asignacionResultado = null;
+  let mensaje = "Ticket creado";
+
   try {
-    const { 
-      cliente_nombre, 
-      cliente_cedula, 
-      cliente_placa, 
-      cliente_departamento_placa, 
-      cliente_telefono, 
-      motivo_servicio, 
-      observaciones,
-      tipo_asignacion,
-      mecanico_id,
-      fecha_reserva
-    } = req.body;
+    await session.withTransaction(async () => {
+      const {
+        cliente_nombre,
+        cliente_cedula,
+        cliente_placa,
+        cliente_departamento_placa,
+        cliente_telefono,
+        motivo_servicio,
+        observaciones,
+        tipo_asignacion,
+        mecanico_id,
+        fecha_reserva,
+      } = req.body;
 
-    console.log('Datos recibidos - Tipo asignacion:', tipo_asignacion);
+      const cliente = await Cliente.buscarOCrear(
+        {
+          nombre: cliente_nombre,
+          cedula: cliente_cedula,
+          telefono: cliente_telefono,
+          placa: cliente_placa,
+          departamento_placa: cliente_departamento_placa,
+        },
+        session
+      );
 
-    // 1. Buscar cliente existente o crear uno nuevo
-    let cliente;
-    try {
-      cliente = await Cliente.buscarOCrear({
-        nombre: cliente_nombre,
-        cedula: cliente_cedula,
-        telefono: cliente_telefono,
-        placa: cliente_placa,
-        departamento_placa: cliente_departamento_placa
-      });
-    } catch (error) {
-      console.error('Error con cliente:', error);
-      cliente = null;
-    }
+      const ticketData = {
+        cliente_id: cliente._id,
+        cliente_nombre,
+        cliente_cedula,
+        cliente_placa,
+        cliente_departamento_placa,
+        cliente_telefono,
+        motivo_servicio,
+        observaciones,
+        estado: "creado",
+      };
 
-    // 2. Crear el ticket base primero
-    const ticketData = {
-      cliente_id: cliente ? cliente._id : null,
-      cliente_nombre,
-      cliente_cedula,
-      cliente_placa,
-      cliente_departamento_placa,
-      cliente_telefono,
-      motivo_servicio,
-      observaciones,
-      estado: 'creado'
-    };
+      const ticket = new Ticket(ticketData);
+      await ticket.save({ session: session });
+      ticketCreado = ticket;
 
-    let mensaje = 'Ticket creado';
-    let asignacionResultado = null;
-
-    // Crear el ticket primero para tener su ID
-    const ticket = new Ticket(ticketData);
-    await ticket.save();
-
-    // 3. Decidir que hacer con el ticket segun el tipo de asignacion
-    switch (tipo_asignacion) {
-      case 'automatica':
-        // El sistema elige el mejor mecanico disponible
-        const sugerencia = await MotorSugerenciaService.sugerirMecanico();
-        if (sugerencia.mecanico) {
-          // Asignar el ticket al mecanico sugerido
-          await ticket.marcarAsignado(sugerencia.mecanico._id);
+      
+      switch (tipo_asignacion) {
+        case "automatica_sugerida": // <-- Opción 1 (Nueva)
+          // Llama al motor que SÍ ve a los mecánicos ocupados
+          const sugerencia =
+            await MotorSugerenciaService.sugerirProximoDisponible();
           
-          // Aumentar la carga de trabajo del mecanico
-          const mecanico = await Mecanico.findById(sugerencia.mecanico._id);
-          if (mecanico) {
-            await mecanico.incrementarCarga();
+          if (sugerencia.mecanico) {
+            const { mecanico, sesionDeTrabajo } = await _realizarAsignacion(
+              ticket,
+              sugerencia.mecanico._id,
+              session
+            );
+            asignacionResultado = { sesion: sesionDeTrabajo };
+            mensaje = `Ticket asignado a ${mecanico.nombre} (se agregó a su cola)`;
+          } else {
+            // (Fallback) Si TODOS están ausentes
+            ticket.estado = "en_cola";
+            await ticket.save({ session: session });
+            await ColaService.agregarTicket(ticket._id);
+            mensaje = "Ticket creado y agregado a la cola general (sin mecánicos)";
           }
-          
-          // Crear sesion de trabajo
-          const sesion = await crearSesionTrabajo(ticket._id, sugerencia.mecanico._id);
-          asignacionResultado = { sesion };
-          
-          mensaje = `Ticket creado y asignado automaticamente a ${sugerencia.mecanico.nombre}`;
-        } else {
-          // Si no hay mecanicos, poner en cola de espera
-          ticket.estado = 'en_cola';
-          await ticket.save();
-          await ColaService.agregarTicket(ticket._id);
-          mensaje = 'Ticket creado y agregado a la cola (no hay mecanicos disponibles)';
-        }
-        break;
+          break;
 
-      case 'manual':
-        // Asignar a un mecanico especifico elegido por el usuario
-        if (mecanico_id) {
-          await ticket.marcarAsignado(mecanico_id);
-          
-          const mecanico = await Mecanico.findById(mecanico_id);
-          if (mecanico) {
-            await mecanico.incrementarCarga();
-            mensaje = `Ticket creado y asignado manualmente a ${mecanico.nombre}`;
-            
-            // Crear sesion de trabajo
-            const sesion = await crearSesionTrabajo(ticket._id, mecanico_id);
-            asignacionResultado = { sesion };
+        case "cola_general": // <-- Opción 2 (Nueva)
+          ticket.estado = "en_cola";
+          await ticket.save({ session: session });
+          await ColaService.agregarTicket(ticket._id);
+          mensaje = "Ticket creado y agregado a la cola general (FIFO)";
+          break;
+
+        case "manual": // <-- Opción 3 
+          if (mecanico_id) {
+            const { mecanico, sesionDeTrabajo } = await _realizarAsignacion(
+              ticket,
+              mecanico_id,
+              session
+            );
+            asignacionResultado = { sesion: sesionDeTrabajo };
+            mensaje = `Ticket asignado manually a ${mecanico.nombre}`;
+          } else {
+            // Fallback si no seleccionan mecánico
+            ticket.estado = "en_cola";
+            await ticket.save({ session: session });
+            await ColaService.agregarTicket(ticket._id);
+            mensaje = "Ticket creado y agregado a la cola general";
           }
-        } else {
-          // Si no se eligio mecanico, poner en cola
-          ticket.estado = 'en_cola';
-          await ticket.save();
-          await ColaService.agregarTicket(ticket._id);
-          mensaje = 'Ticket creado y agregado a la cola (no se selecciono mecanico)';
-        }
-        break;
+          break;
 
-      case 'reserva':
-        // Crear una reserva para fecha futura
-        if (fecha_reserva) {
-          ticket.es_reserva = true;
-          ticket.fecha_reserva = new Date(fecha_reserva);
-          await ticket.save();
-          mensaje = `Reserva creada para ${new Date(fecha_reserva).toLocaleString()}`;
-        } else {
-          // Si no hay fecha, poner en cola
-          ticket.estado = 'en_cola';
-          await ticket.save();
-          await ColaService.agregarTicket(ticket._id);
-          mensaje = 'Ticket creado y agregado a la cola (no se especifico fecha de reserva)';
-        }
-        break;
+        case "reserva": // <-- Opción 4 
+          if (fecha_reserva) {
+            ticket.es_reserva = true;
+            ticket.fecha_reserva = new Date(fecha_reserva);
+            ticket.estado = "creado";
+            await ticket.save({ session: session });
+            mensaje = `Reserva creada para ${ticket.fecha_reserva.toLocaleString()}`;
+          } else {
+            ticket.estado = "en_cola";
+            await ticket.save({ session: session });
+            await ColaService.agregarTicket(ticket._id);
+            mensaje = "Ticket creado en cola (reserva sin fecha)";
+          }
+          break;
 
-      default:
-        // Por defecto, poner en cola de espera
-        ticket.estado = 'en_cola';
-        await ticket.save();
-        await ColaService.agregarTicket(ticket._id);
-        mensaje = 'Ticket creado y agregado a la cola';
-        break;
-    }
+        default: // (Fallback por si 'tipo_asignacion' es nulo)
+          ticket.estado = "en_cola";
+          await ticket.save({ session: session });
+          await ColaService.agregarTicket(ticket._id);
+          mensaje = "Ticket creado y agregado a la cola general";
+          break;
+      }
+      
+    });
 
     res.json({
       success: true,
-      ticket,
+      ticket: ticketCreado,
       asignacionResultado,
-      mensaje
+      mensaje,
     });
-
   } catch (error) {
-    console.error('Error completo al crear ticket:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: error.message 
+    console.error("Error transaccional al crear ticket:", error);
+    res.status(500).json({
+      success: false,
+      error: `Error en transacción: ${error.message}`,
     });
+  } finally {
+    await session.endSession();
   }
 };
 
-// Obtener lista de tickets
+// (Sin cambios - Paso 10.2)
 export const listarTickets = async (req, res) => {
   try {
     const { estado, limit } = req.query;
     let filtro = {};
-    
-    // Filtrar por estado si se especifica
+
     if (estado) {
       filtro.estado = estado;
     }
 
     let query = Ticket.find(filtro)
-      .populate('cliente_id')
-      .populate('mecanico_id')
-      .sort({ fecha_creacion: -1 });
+      .populate("cliente_id")
+      .populate("mecanico_id")
+      .sort({ createdAt: 1 }); // Orden FIFO
 
-    // Limitar cantidad si se especifica
     if (limit) {
       query = query.limit(parseInt(limit));
     }
 
     const tickets = await query;
-
     res.json({ success: true, tickets });
   } catch (error) {
-    console.error('Error al listar tickets:', error);
-    res.status(500).json({ success: false, error: 'Error al listar tickets' });
+    console.error("Error al listar tickets:", error);
+    res.status(500).json({ success: false, error: "Error al listar tickets" });
   }
 };
 
-// Obtener un ticket especifico
+
 export const obtenerTicket = async (req, res) => {
   try {
     const { id } = req.params;
     const ticket = await Ticket.findById(id)
-      .populate('cliente_id')
-      .populate('mecanico_id');
+      .populate("cliente_id")
+      .populate("mecanico_id");
 
     if (!ticket) {
-      return res.status(404).json({ success: false, error: 'Ticket no encontrado' });
+      return res
+        .status(404)
+        .json({ success: false, error: "Ticket no encontrado" });
     }
 
     res.json({ success: true, ticket });
   } catch (error) {
-    console.error('Error al obtener ticket:', error);
-    res.status(500).json({ success: false, error: 'Error al obtener ticket' });
+    console.error("Error al obtener ticket:", error);
+    res.status(500).json({ success: false, error: "Error al obtener ticket" });
   }
 };
 
-// Asignar un ticket a un mecanico manualmente
+
 export const asignarTicket = async (req, res) => {
+  const session = await mongoose.startSession();
+  let ticketActualizado = null;
+  let asignacionResultado = null;
+
   try {
-    const { ticketId, mecanicoId } = req.body;
+    await session.withTransaction(async () => {
+      const { ticketId, mecanicoId } = req.body;
 
-    const ticket = await Ticket.findById(ticketId);
-    if (!ticket) {
-      return res.status(404).json({ success: false, error: 'Ticket no encontrado' });
-    }
-
-    // Marcar ticket como asignado al mecanico
-    await ticket.marcarAsignado(mecanicoId);
-
-    // Aumentar carga de trabajo del mecanico
-    const mecanico = await Mecanico.findById(mecanicoId);
-    if (mecanico) {
-      await mecanico.incrementarCarga();
-    }
-
-    // Crear sesion de trabajo
-    const sesion = await crearSesionTrabajo(ticketId, mecanicoId);
-
-    // Quitar de la cola si estaba ahi
-    const posicion = await ColaService.posicionEnCola(ticketId);
-    if (posicion) {
-      const index = ColaService.cola.indexOf(ticketId);
-      if (index !== -1) {
-        ColaService.cola.splice(index, 1);
-        await ColaService.actualizarPosiciones();
+      const ticket = await Ticket.findById(ticketId).session(session);
+      if (!ticket) {
+        throw new Error("Ticket no encontrado");
       }
-    }
+
+      const { mecanico, sesionDeTrabajo } = await _realizarAsignacion(
+        ticket,
+        mecanicoId,
+        session
+      );
+
+      ticketActualizado = ticket;
+      asignacionResultado = { sesion: sesionDeTrabajo };
+    });
 
     res.json({
       success: true,
-      ticket,
-      sesion,
-      mensaje: 'Ticket asignado exitosamente'
+      ticket: ticketActualizado,
+      sesion: asignacionResultado.sesion,
+      mensaje: "Ticket asignado exitosamente",
     });
-
   } catch (error) {
-    console.error('Error al asignar ticket:', error);
-    res.status(500).json({ success: false, error: 'Error al asignar ticket' });
+    console.error("Error al asignar ticket:", error);
+    res.status(500).json({
+      success: false,
+      error: `Error en transacción: ${error.message}`,
+    });
+  } finally {
+    await session.endSession();
   }
 };
 
-// Obtener datos para el dashboard del recepcionista
+
 export const obtenerDashboard = async (req, res) => {
   try {
     const [ticketsEnCola, mecanicos, sugerencia] = await Promise.all([
-      Ticket.find({ estado: 'en_cola' }).sort({ posicion_cola: 1 }),
+      Ticket.find({ estado: "en_cola" }).sort({ createdAt: 1 }),
       Mecanico.find(),
-      MotorSugerenciaService.sugerirMecanico()
+      MotorSugerenciaService.sugerirProximoDisponible(),
     ]);
 
     res.json({
@@ -285,11 +304,11 @@ export const obtenerDashboard = async (req, res) => {
         ticketsEnCola: ticketsEnCola.length,
         mecanicos,
         sugerenciaMecanico: sugerencia,
-        cola: ticketsEnCola
-      }
+        cola: ticketsEnCola,
+      },
     });
   } catch (error) {
-    console.error('Error en dashboard:', error);
-    res.status(500).json({ success: false, error: 'Error al obtener dashboard' });
+    console.error("Error en dashboard:", error);
+    res.status(500).json({ success: false, error: "Error al obtener dashboard" });
   }
 };

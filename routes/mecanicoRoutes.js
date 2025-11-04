@@ -1,71 +1,163 @@
-import express from 'express';
-import { listarMecanicos, cambiarEstado } from '../controllers/mecanicoController.js';
+import express from "express";
+// Importamos los nuevos controladores
+import {
+  listarMecanicos,
+  cambiarEstado,
+  mostrarPanelMecanico,
+  ejecutarAccionSesion,
+} from "../controllers/mecanicoController.js";
+
+// Importamos modelos para la API
+import { Mecanico } from "../models/Mecanico.js";
+import { SesionTrabajo } from "../models/SesionTrabajo.js";
 
 const router = express.Router();
 
-// Ruta para mostrar la pagina de mecanicos
-router.get('/', listarMecanicos);
+// --- Rutas de Vistas ---
+router.get("/", listarMecanicos);
+router.post("/estado", cambiarEstado);
+router.get("/panel/:id", mostrarPanelMecanico);
+router.post("/sesion/accion", ejecutarAccionSesion);
 
-// Ruta para cambiar el estado de un mecanico
-router.post('/estado', cambiarEstado);
+// --- Rutas de API ---
 
-// Ruta para obtener lista de mecanicos en formato JSON
-router.get('/api', async (req, res) => {
+// API básica (sin cambios)
+router.get("/api", async (req, res) => {
   try {
-    const Mecanico = (await import('../models/Mecanico.js')).Mecanico;
     const mecanicos = await Mecanico.find();
     res.json(mecanicos);
   } catch (error) {
-    console.error('Error en API mecanicos:', error);
-    res.status(500).json({ error: 'Error al obtener mecanicos' });
+    console.error("Error en API mecanicos:", error);
+    res.status(500).json({ error: "Error al obtener mecanicos" });
   }
 });
 
-// Ruta para obtener informacion detallada de los mecanicos
-router.get('/api/detallados', async (req, res) => {
+
+router.get("/api/detallados", async (req, res) => {
   try {
-    const Mecanico = (await import('../models/Mecanico.js')).Mecanico;
-    const SesionTrabajo = (await import('../models/SesionTrabajo.js')).SesionTrabajo;
-    
-    // Obtenemos todos los mecanicos
-    const mecanicos = await Mecanico.find();
-    
-    // Para cada mecanico, buscamos su informacion detallada
-    const mecanicosConDetalles = await Promise.all(
-      mecanicos.map(async (mecanico) => {
-        // Buscamos las sesiones de trabajo activas
-        const sesionesActivas = await SesionTrabajo.find({
-          mecanico_id: mecanico._id,
-          estado: { $in: ['iniciada', 'en_pausa'] }
-        }).populate('ticket_id');
-        
-        // Calculamos cuanto tiempo falta para terminar
-        let tiempoRestante = 0;
-        let sesionActiva = null;
-        
-        if (sesionesActivas.length > 0) {
-          sesionActiva = sesionesActivas[0];
-          // Calculamos cuanto tiempo ha pasado desde que empezo
-          const tiempoTranscurrido = (new Date() - new Date(sesionActiva.inicio)) / (1000 * 60);
-          // Calculamos cuanto tiempo falta
-          tiempoRestante = Math.max(0, (sesionActiva.tiempo_estimado_min || 25) - tiempoTranscurrido);
-        }
-        
-        // Devolvemos el mecanico con toda su informacion
-        return {
-          ...mecanico.toObject(),
-          sesion_activa: sesionActiva,
-          tiempo_restante: Math.ceil(tiempoRestante),
-          tiene_sesion_activa: sesionesActivas.length > 0
-        };
-      })
-    );
-    
+    const mecanicosConDetalles = await Mecanico.aggregate([
+      // Paso 1: $lookup
+      {
+        $lookup: {
+          from: "sesiontrabajos",
+          let: { mecanicoId: "$_id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ["$mecanico_id", "$$mecanicoId"] },
+                    { $in: ["$estado", ["asignada", "iniciada", "en_pausa"]] },
+                  ],
+                },
+              },
+            },
+            { $sort: { createdAt: 1 } },
+            {
+              $lookup: {
+                from: "tickets",
+                localField: "ticket_id",
+                foreignField: "_id",
+                as: "ticket_info",
+              },
+            },
+            {
+              $unwind: {
+                path: "$ticket_info",
+                preserveNullAndEmptyArrays: true,
+              },
+            },
+          ],
+          as: "sesiones_todas",
+        },
+      },
+      // Paso 2: $addFields
+      {
+        $addFields: {
+          sesion_activa: {
+            $arrayElemAt: [
+              {
+                $filter: {
+                  input: "$sesiones_todas",
+                  as: "sesion",
+                  cond: {
+                    $in: ["$$sesion.estado", ["iniciada", "en_pausa"]],
+                  },
+                },
+              },
+              0,
+            ],
+          },
+          carga_actual_real: { $size: "$sesiones_todas" },
+        },
+      },
+      // Paso 3: $addFields (Tiempo restante)
+      {
+        $addFields: {
+          tiempo_restante: {
+            $cond: {
+              if: "$sesion_activa",
+              then: {
+                $ceil: {
+                  $max: [
+                    0,
+                    {
+                      $subtract: [
+                        {
+                          $ifNull: [
+                            "$sesion_activa.tiempo_estimado_min",
+                            25,
+                          ],
+                        },
+                        {
+                          $divide: [
+                            {
+                              $subtract: [
+                                new Date(),
+                                "$sesion_activa.inicio",
+                              ],
+                            },
+                            60000,
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+              else: 0,
+            },
+          },
+        },
+      },
+      
+      {
+        $project: {
+          // 'sesiones_todas: 0,' <-- ELIMINADO (Causa del error)
+          carga_actual: "$carga_actual_real",
+          nombre: 1,
+          especialidad: 1,
+          estado: 1,
+          telefono_contacto: 1,
+          carga_historica_periodo: 1,
+          fecha_reinicio_carga: 1,
+          sesion_activa: 1,
+          tiempo_restante: 1,
+          tiene_sesion_activa: { $gt: ["$carga_actual_real", 0] },
+        },
+      },
+    ]);
+
     res.json(mecanicosConDetalles);
   } catch (error) {
-    console.error('Error en API mecanicos detallados:', error);
-    res.status(500).json({ error: 'Error al obtener mecanicos detallados' });
+    console.error("Error en API mecanicos detallados:", error);
+    res
+      .status(500)
+      .json({
+        error: "Error al obtener mecanicos detallados: " + error.message,
+      });
   }
 });
+
 
 export default router;
