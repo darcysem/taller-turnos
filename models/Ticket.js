@@ -20,7 +20,7 @@ const ticketSchema = new mongoose.Schema({
     default: 'creado'
   },
   fecha_creacion: { type: Date, default: Date.now },
-  fecha_asignacion: { Date },
+  fecha_asignacion: { type: Date }, // Se actualiza en marcarAsignado
   
   // Quien esta trabajando en este ticket
   mecanico_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Mecanico' },
@@ -29,30 +29,30 @@ const ticketSchema = new mongoose.Schema({
   es_reserva: { type: Boolean, default: false },
   fecha_reserva: { type: Date },
   
-  // Posicion en la fila de espera
-  posicion_cola: { type: Number }
+  
 }, { timestamps: true });
 
 // Funciones que puede hacer un ticket
+// (Estos ya están modificados para transacciones)
 
 // Marcar que ya fue asignado a un mecanico
 ticketSchema.methods.marcarAsignado = function(mecanicoId) {
   this.estado = 'asignado';
   this.mecanico_id = mecanicoId;
   this.fecha_asignacion = new Date();
-  return this.save();
+  return this;
 };
 
 // Marcar que el mecanico empezo a trabajar
 ticketSchema.methods.marcarEnProgreso = function() {
   this.estado = 'en_progreso';
-  return this.save();
+  return this;
 };
 
 // Marcar que el trabajo ya termino
 ticketSchema.methods.marcarFinalizado = function() {
   this.estado = 'finalizado';
-  return this.save();
+  return this;
 };
 
 // Calcular cuanto tiempo ha esperado el cliente

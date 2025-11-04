@@ -43,7 +43,9 @@
         </thead>
         <tbody id="tablaMecanicos">
           <tr>
-            <td colspan="5" class="text-center py-4 text-gray-500">Cargando mecanicos...</td>
+            <td colspan="5" class="text-center py-4 text-gray-500">
+              Cargando mecanicos...
+            </td>
           </tr>
         </tbody>
       </table>
@@ -57,7 +59,9 @@
     </div>
     <div class="p-4">
       <div id="gestionEstadosContainer">
-        <div class="text-center text-gray-500">Cargando gestion de estados...</div>
+        <div class="text-center text-gray-500">
+          Cargando gestion de estados...
+        </div>
       </div>
     </div>
   </div>
@@ -67,206 +71,35 @@
     <h3 class="font-semibold text-gray-700 mb-2">📋 Leyenda de Estados:</h3>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
       <div class="flex items-center">
-        <span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs mr-2">🟢 Libre</span>
+        <span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs mr-2">
+          🟢 Libre
+        </span>
         <span>Disponible para nuevos tickets</span>
       </div>
       <div class="flex items-center">
-        <span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs mr-2">🟡 Ocupado</span>
+        <span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs mr-2">
+          🟡 Ocupado
+        </span>
         <span>Trabajando en un vehiculo</span>
       </div>
       <div class="flex items-center">
-        <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs mr-2">🔵 En Pausa</span>
+        <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs mr-2">
+          🔵 En Pausa
+        </span>
         <span>Sesion en pausa (disponible para otros trabajos)</span>
       </div>
       <div class="flex items-center">
-        <span class="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs mr-2">🔴 Ausente</span>
+        <span class="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs mr-2">
+          🔴 Ausente
+        </span>
         <span>No disponible temporalmente</span>
       </div>
     </div>
   </div>
 </div>
 
-<script>
-  // Guardamos todos los mecanicos aqui
-  let todosLosMecanicos = [];
 
-  // Funcion para cargar los datos de los mecanicos
-  async function cargarMecanicos() {
-    try {
-      const response = await fetch('/mecanicos/api/detallados');
-      
-      if (!response.ok) {
-        throw new Error(`Error HTTP: ${response.status}`);
-      }
-      
-      const mecanicos = await response.json();
-      todosLosMecanicos = mecanicos;
-      
-      actualizarTablaMecanicos(mecanicos);
-      actualizarContadores(mecanicos);
-      actualizarGestionEstados(mecanicos);
-      
-    } catch (error) {
-      console.error('Error al cargar mecanicos:', error);
-      document.getElementById('tablaMecanicos').innerHTML = 
-        '<tr><td colspan="5" class="text-center py-4 text-red-500">Error al cargar mecanicos: ' + error.message + '</td></tr>';
-    }
-  }
+<script src="/js/mecanicos.js" defer></script>
 
-  // Funcion para actualizar la tabla con los datos de los mecanicos
-  function actualizarTablaMecanicos(mecanicos) {
-    const tbody = document.getElementById('tablaMecanicos');
-    
-    if (!mecanicos || mecanicos.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">No hay mecanicos registrados</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = mecanicos.map(mecanico => {
-      // Definimos el color segun el estado del mecanico
-      const getEstadoInfo = (estado) => {
-        const estadoLower = estado?.toLowerCase() || 'libre';
-        
-        if (estadoLower === 'libre' || estadoLower === 'disponible') {
-          return { color: 'bg-green-100 text-green-800', icon: '🟢' };
-        } else if (estadoLower === 'ocupado') {
-          return { color: 'bg-yellow-100 text-yellow-800', icon: '🟡' };
-        } else if (estadoLower.includes('pausa')) {
-          return { color: 'bg-blue-100 text-blue-800', icon: '🔵' };
-        } else if (estadoLower === 'ausente') {
-          return { color: 'bg-red-100 text-red-800', icon: '🔴' };
-        } else {
-          return { color: 'bg-gray-100 text-gray-800', icon: '⚫' };
-        }
-      };
-
-      const estadoInfo = getEstadoInfo(mecanico.estado);
-      
-      // Informacion sobre la sesion de trabajo activa
-      let sesionInfo = '<span class="text-gray-400 text-sm">—</span>';
-      let tiempoRestante = '<span class="text-gray-400 text-sm">—</span>';
-      
-      if (mecanico.tiene_sesion_activa && mecanico.sesion_activa) {
-        const ticketId = mecanico.sesion_activa.ticket_id?._id?.toString().slice(-6) || 'N/A';
-        sesionInfo = `
-          <div class="text-sm">
-            <div class="font-medium">Ticket #${ticketId}</div>
-            <div class="text-gray-500 text-xs">
-              ${mecanico.sesion_activa.estado === 'en_pausa' ? '⏸️ En pausa' : '▶️ Activa'}
-            </div>
-          </div>
-        `;
-        
-        if (mecanico.tiempo_restante > 0) {
-          tiempoRestante = `
-            <span class="bg-orange-100 text-orange-800 px-2 py-1 rounded-full text-sm font-medium">
-              ⏱️ ${mecanico.tiempo_restante} min
-            </span>
-          `;
-        }
-      } else if (mecanico.estado === 'libre') {
-        tiempoRestante = '<span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-sm">✅ Disponible</span>';
-      }
-
-      return `
-        <tr class="border-t hover:bg-gray-50">
-          <td class="py-3 px-4">
-            <div class="font-semibold">${mecanico.nombre}</div>
-            <div class="text-sm text-gray-500">🔧 ${mecanico.especialidad}</div>
-            ${mecanico.telefono_contacto ? `<div class="text-xs text-gray-400">📞 ${mecanico.telefono_contacto}</div>` : ''}
-          </td>
-          <td class="py-3 px-4">
-            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${estadoInfo.color}">
-              ${estadoInfo.icon} ${mecanico.estado}
-            </span>
-          </td>
-          <td class="py-3 px-4">
-            <div class="flex items-center">
-              <div class="w-20 bg-gray-200 rounded-full h-2.5">
-                <div class="bg-blue-600 h-2.5 rounded-full" 
-                     style="width: ${Math.min(100, (mecanico.carga_actual || 0) * 33)}%"></div>
-              </div>
-              <span class="ml-2 text-sm font-medium">
-                ${mecanico.carga_actual || 0}/3
-              </span>
-            </div>
-          </td>
-          <td class="py-3 px-4">${tiempoRestante}</td>
-          <td class="py-3 px-4">${sesionInfo}</td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  // Funcion para actualizar los numeros de cada estado
-  function actualizarContadores(mecanicos) {
-    const libres = mecanicos.filter(m => m.estado === 'libre' && !m.tiene_sesion_activa).length;
-    const ocupados = mecanicos.filter(m => m.estado === 'ocupado' || m.tiene_sesion_activa).length;
-    const enPausa = mecanicos.filter(m => m.estado === 'en_pausa').length;
-    const ausentes = mecanicos.filter(m => m.estado === 'ausente').length;
-
-    document.getElementById('contadorLibres').textContent = libres;
-    document.getElementById('contadorOcupados').textContent = ocupados;
-    document.getElementById('contadorPausa').textContent = enPausa;
-    document.getElementById('contadorAusentes').textContent = ausentes;
-  }
-
-  // Funcion para actualizar la seccion de cambiar estados
-  function actualizarGestionEstados(mecanicos) {
-    const container = document.getElementById('gestionEstadosContainer');
-    
-    if (!mecanicos || mecanicos.length === 0) {
-      container.innerHTML = '<div class="text-center text-gray-500">No hay mecanicos para gestionar</div>';
-      return;
-    }
-
-    container.innerHTML = `
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        ${mecanicos.map(mecanico => `
-          <div class="border border-gray-200 rounded-lg p-4">
-            <div class="flex justify-between items-start mb-3">
-              <h4 class="font-semibold">${mecanico.nombre}</h4>
-              <span class="text-xs ${mecanico.estado === 'libre' ? 'bg-green-100 text-green-800' : 
-                                   mecanico.estado === 'ocupado' ? 'bg-yellow-100 text-yellow-800' :
-                                   mecanico.estado === 'en_pausa' ? 'bg-blue-100 text-blue-800' :
-                                   'bg-red-100 text-red-800'} px-2 py-1 rounded-full">
-                ${mecanico.estado}
-              </span>
-            </div>
-            
-            <form action="/mecanicos/estado" method="POST" class="space-y-2">
-              <input type="hidden" name="nombre" value="${mecanico.nombre}">
-              
-              <select name="estado" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-500">
-                <option value="libre" ${mecanico.estado === 'libre' ? 'selected' : ''}>Libre</option>
-                <option value="ocupado" ${mecanico.estado === 'ocupado' ? 'selected' : ''}>Ocupado</option>
-                <option value="en_pausa" ${mecanico.estado === 'en_pausa' ? 'selected' : ''}>En Pausa</option>
-                <option value="ausente" ${mecanico.estado === 'ausente' ? 'selected' : ''}>Ausente</option>
-              </select>
-              
-              <input type="text" name="comentario" placeholder="Motivo del cambio..." 
-                     value="${mecanico.comentario || ''}"
-                     class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-500">
-              
-              <button type="submit" class="w-full bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 transition text-sm">
-                Actualizar Estado
-              </button>
-            </form>
-          </div>
-        `).join('')}
-      </div>
-    `;
-  }
-
-  // Cuando la pagina carga, ejecutamos estas funciones
-  document.addEventListener('DOMContentLoaded', function() {
-    cargarMecanicos();
-    
-    // Actualizamos cada 30 segundos para tener datos frescos
-    setInterval(() => {
-      cargarMecanicos();
-    }, 30000);
-  });
-</script>
 
 <%- include("partials/footer") %>

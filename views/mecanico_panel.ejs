@@ -1,0 +1,137 @@
+<%- include("partials/header") %>
+
+<div class="container mx-auto max-w-4xl p-6">
+  <h2 class="text-3xl font-bold mb-2 text-blue-800">
+    Panel de: <span class="text-gray-900"><%= mecanico.nombre %></span>
+  </h2>
+  <p class="text-lg text-gray-600 mb-6">
+    Estado actual: <span class="font-semibold"><%= mecanico.estado %></span> | 
+    Carga (Tickets en mi cola): <span class="font-semibold"><%= mecanico.carga_actual %></span>
+  </p>
+
+  <a href="/tickets/dashboard" class="mb-6 inline-block bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600">
+    &larr; Volver al Dashboard (Recepcionista)
+  </a>
+
+  <!-- Sesiones de trabajo activas -->
+  <div class="space-y-6">
+    <h3 class="text-2xl font-semibold text-gray-700 border-b pb-2">
+      Mis Sesiones Asignadas
+    </h3>
+
+    <% if (sesiones.length === 0) { %>
+      <div class="bg-blue-50 border border-blue-200 text-blue-700 p-4 rounded-lg">
+        No tienes sesiones asignadas. ¡Estás libre!
+      </div>
+    <% } %>
+
+    
+    <% sesiones.forEach(sesion => { %>
+      <% 
+        let borderColor = 'border-gray-400';
+        let stateColor = 'bg-gray-100 text-gray-800';
+        let stateText = '⚪ Asignada';
+
+        if (sesion.estado === 'iniciada') {
+          borderColor = 'border-green-500';
+          stateColor = 'bg-green-100 text-green-800';
+          stateText = '▶️ Iniciada';
+        } else if (sesion.estado === 'en_pausa') {
+          borderColor = 'border-yellow-500';
+          stateColor = 'bg-yellow-100 text-yellow-800';
+          stateText = '⏸️ En Pausa';
+        }
+      %>
+
+      <div class="bg-white p-6 shadow-lg rounded-lg border-l-4 <%= borderColor %>">
+        
+        <div class="flex justify-between items-center mb-4">
+          <h4 class="text-xl font-bold text-gray-800">
+            Ticket: <%= sesion.ticket_id.cliente_placa %>
+          </h4>
+          <span class="text-sm font-medium <%= stateColor %> px-3 py-1 rounded-full">
+            <%= stateText %>
+          </span>
+        </div>
+
+        <div class="text-gray-600 text-sm space-y-1 mb-6">
+          <p><strong>Cliente:</strong> <%= sesion.ticket_id.cliente_nombre %></p>
+          <p><strong>Motivo:</strong> <%= sesion.ticket_id.motivo_servicio %></p>
+          
+          <% if (sesion.inicio) { %>
+            <!-- Solo mostrar 'Inicio' si la sesión ya fue iniciada -->
+            <p><strong>Inicio:</strong> <%= new Date(sesion.inicio).toLocaleString() %></p>
+          <% } else { %>
+            <p><strong>Inicio:</strong> (Pendiente por iniciar)</p>
+          <% } %>
+        </div>
+
+        <!-- ACCIONES DEL MECÁNICO -->
+        <div class="flex flex-wrap gap-4">
+
+          <% if (sesion.estado === 'asignada') { %>
+            <!-- NUEVO: Botón de INICIAR -->
+            <form action="/mecanicos/sesion/accion" method="POST">
+              <input type="hidden" name="sesionId" value="<%= sesion._id %>">
+              <input type="hidden" name="mecanicoId" value="<%= mecanico._id %>">
+              <input type="hidden" name="accion" value="iniciar">
+              <button type="submit" class="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700">
+                ▶️ Iniciar Sesión
+              </button>
+            </form>
+
+          <% } else if (sesion.estado === 'iniciada') { %>
+            
+            <!-- Botón de FINALIZAR -->
+            <form action="/mecanicos/sesion/accion" method="POST">
+              <input type="hidden" name="sesionId" value="<%= sesion._id %>">
+              <input type="hidden" name="mecanicoId" value="<%= mecanico._id %>">
+              <input type="hidden" name="accion" value="finalizar">
+              <button type="submit" class="bg-green-600 text-white px-5 py-2 rounded-lg hover:bg-green-700">
+                ✅ Finalizar Sesión
+              </button>
+            </form>
+
+            <!-- Formulario de PAUSAR -->
+            <form action="/mecanicos/sesion/accion" method="POST" class="flex-1 p-4 border rounded-lg bg-gray-50 min-w-[300px]">
+              <input type="hidden" name="sesionId" value="<%= sesion._id %>">
+              <input type="hidden" name="mecanicoId" value="<%= mecanico._id %>">
+              <input type="hidden" name="accion" value="pausar">
+              
+              <p class="font-semibold mb-2">Pausar Sesión:</p>
+              <select name="tipo_pausa" class="w-full border border-gray-300 rounded-lg p-2 mb-2 text-sm" required>
+                <option value="">-- Seleccionar tipo --</option>
+                <option value="falta_repuesto">Falta Repuesto</option>
+                <option value="falta_herramienta">Falta Herramienta</option>
+                <option value="descanso">Descanso</option>
+                <option value="motivo_personal">Motivo Personal</option>
+                <option value="otro">Otro</option>
+              </select>
+              <input type="text" name="motivo" placeholder="Motivo de la pausa..." class="w-full border border-gray-300 rounded-lg p-2 mb-2 text-sm" required>
+              <button type="submit" class="bg-yellow-500 text-white px-5 py-2 rounded-lg hover:bg-yellow-600 text-sm">
+                ⏸️ Pausar
+              </button>
+            </form>
+
+          <% } else if (sesion.estado === 'en_pausa') { %>
+            
+            <!-- Botón de REANUDAR -->
+            <form action="/mecanicos/sesion/accion" method="POST">
+              <input type="hidden" name="sesionId" value="<%= sesion._id %>">
+              <input type="hidden" name="mecanicoId" value="<%= mecanico._id %>">
+              <input type="hidden" name="accion" value="reanudar">
+              <button type="submit" class="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700">
+                ▶️ Reanudar Sesión
+              </button>
+            </form>
+
+          <% } %>
+
+        </div>
+      </div>
+    <% }) %>
+ 
+  </div>
+</div>
+
+<%- include("partials/footer") %>
