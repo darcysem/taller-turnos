@@ -133,7 +133,7 @@ function actualizarTablaMecanicos(mecanicos) {
           <td class="py-3 px-4">${sesionInfo}</td>
         </tr>
       `;
-     
+    
     })
     .join("");
 }

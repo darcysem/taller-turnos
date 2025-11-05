@@ -1,24 +1,29 @@
-// =======================
-// 📦 Importaciones
-// =======================
+
+//  Importaciones
+
 import express from "express";
 import mongoose from "mongoose";
 import path from "path";
 import bodyParser from "body-parser";
 import { fileURLToPath } from "url";
 
-// 🔹 Importar Rutas
+//  Importar Rutas
 import mecanicoRoutes from "./routes/mecanicoRoutes.js";
 import clienteRoutes from "./routes/clienteRoutes.js";
 import ticketRoutes from "./routes/ticketRoutes.js";
 
-// 🔹 Importar Servicios y Modelos
+//  Importar Servicios y Modelos
 import ColaService from "./Services/ColaService.js";
+import { iniciarCronJobs } from "./Services/CronService.js";
 import { Mecanico } from "./models/Mecanico.js";
 
-// =======================
-// ⚙️ Configuración base
-// =======================
+// Importar bot
+import bot from "./Bot-Telegram/bot.js";
+import "./Bot-Telegram/botHandlers.js";
+
+
+//  Configuración base
+
 const app = express();
 const PORT = 3000;
 
@@ -30,31 +35,31 @@ const __dirname = path.dirname(__filename);
 const uri =
   "mongodb+srv://ingdarcyembus_db_user:8Y6QXJ9DazJLw88w@bdtallermecanico.koje0pu.mongodb.net/mibasededatos?retryWrites=true&w=majority&appName=bdtallermecanico";
 
-// =======================
+
 // 🧩 Middlewares
-// =======================
+
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(express.json()); // Parsear JSON
 app.use(express.static(path.join(__dirname, "public"))); // Archivos estáticos
 
-// =======================
-// 🎨 Motor de vistas
-// =======================
+
+//  Motor de vistas
+
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
-// =======================
-// 🚦 Rutas principales
-// =======================
+
+//  Rutas principales
+
 app.use("/mecanicos", mecanicoRoutes);
 app.use("/cliente", clienteRoutes);
 app.use("/tickets", ticketRoutes);
 
-// =======================
-// 🌐 Rutas API
-// =======================
 
-// 🔹 API básica: lista de mecánicos (sin cambios)
+// 🌐 Rutas API
+
+
+//  API básica: lista de mecánicos (sin cambios)
 app.get("/api/mecanicos", async (req, res) => {
   try {
     const mecanicos = await Mecanico.find();
@@ -65,7 +70,7 @@ app.get("/api/mecanicos", async (req, res) => {
   }
 });
 
-// 🔹 API detallada: mecánicos con sesiones activas
+//  API detallada: mecánicos con sesiones activas
 app.get("/api/mecanicos-detallados", async (req, res) => {
   try {
     // (Optimizada en Paso 3)
@@ -98,11 +103,7 @@ app.get("/api/mecanicos-detallados", async (req, res) => {
                 as: "ticket_info",
               },
             },
-            /*
-             * =================================================================
-             * ⬇️ INICIO DE CÓDIGO CORREGIDO (Error $unwind) ⬇️
-             * =================================================================
-             */
+            
             // Convertir ticket_info de array a objeto
             {
               $unwind: {
@@ -110,11 +111,7 @@ app.get("/api/mecanicos-detallados", async (req, res) => {
                 preserveNullAndEmptyArrays: true,
               },
             },
-            /*
-             * =================================================================
-             * ⬆️ FIN DE CÓDIGO CORREGIDO ⬆️
-             * =================================================================
-             */
+           
           ],
           as: "sesiones_activas_array", // Array temporal
         },
@@ -143,7 +140,9 @@ app.get("/api/mecanicos-detallados", async (req, res) => {
                         { $ifNull: ["$sesion_activa.tiempo_estimado_min", 25] },
                         {
                           $divide: [
-                            { $subtract: [new Date(), "$sesion_activa.inicio"] },
+                            {
+                              $subtract: [new Date(), "$sesion_activa.inicio"],
+                            },
                             60000,
                           ],
                         },
@@ -169,13 +168,17 @@ app.get("/api/mecanicos-detallados", async (req, res) => {
     res.json(mecanicosConDetalles);
   } catch (error) {
     console.error("Error en API mecánicos detallados:", error);
-    res.status(500).json({ error: "Error al obtener mecánicos detallados: " + error.message });
+    res
+      .status(500)
+      .json({
+        error: "Error al obtener mecánicos detallados: " + error.message,
+      });
   }
 });
 
-// =======================
-// 🏠 Rutas de interfaz
-// =======================
+
+//  Rutas de interfaz
+
 
 // Redirige la raíz al dashboard de tickets
 app.get("/", (req, res) => {
@@ -191,9 +194,9 @@ app.get("/health", (req, res) => {
   });
 });
 
-// =======================
-// ⚠️ Manejo de errores 404
-// =======================
+
+//  Manejo de errores 404
+
 app.use((req, res) => {
   res.status(404).render("error", {
     error: "Página no encontrada",
@@ -201,28 +204,32 @@ app.use((req, res) => {
   });
 });
 
-// =======================
-// 🚀 Inicialización del servidor
-// =======================
+
+//  Inicialización del servidor
+
 async function startServer() {
   try {
     await mongoose.connect(uri);
     console.log("✅ Conectado a MongoDB Atlas");
 
-    // (Eliminado en Paso 6.2, ya no se usa)
-    // await ColaService.inicializarDesdeBD();
+    // Iniciar el "Despertador" (CronJob)
+    iniciarCronJobs();
 
     // Procesar la cola automáticamente cada 10 segundos
     setInterval(async () => {
       await ColaService.procesarColaAutomaticamente();
     }, 10000);
 
+    // ⬇️ AÑADE ESTA LÍNEA ⬇️
+    // Lanzar el bot de Telegram
+    bot.launch();
+    console.log("✅ Bot de Telegram iniciado y escuchando...");
+    // ⬆️ FIN DE LÍNEA NUEVA ⬆️
+
     // Iniciar servidor
     app.listen(PORT, () => {
       console.log(`🚗 Servidor ejecutándose en http://localhost:${PORT}`);
-      console.log(`📊 Dashboard: http://localhost:${PORT}/tickets/dashboard`);
-      console.log(`🔧 Mecánicos: http://localhost:${PORT}/mecanicos`);
-      console.log(`👤 Clientes: http://localhost:${PORT}/cliente`);
+     
     });
   } catch (err) {
     console.error("❌ Error al conectar a MongoDB Atlas:", err);

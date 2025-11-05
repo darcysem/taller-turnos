@@ -1,0 +1,31 @@
+npm install node-cron , se usó para crear el reloj que activa las citas programadas de la opcion 4 (agendarcita en front)
+
+
+npm intall telegraf
+
+Fue con el que se conectó al bot y se crearon las vinculaciones y autenticaciones y demas, todo lo relacionado con el bot de telegram.
+
+
+al ejecutar 
+
+npm start 
+
+Se ejecuta el proyecto incluyendo el bot, las 2 cosas se inician al tiempo... (por comodidad jeje)
+
+En telegram se el bot se llama  @mibotprueba1910_bot
+
+Para que funcione...
+
+Hay que vincularlo a un mecanico... Revisar la BD, en la coleccion de los mecanicos, y mirar el numero de cedula (creo son 11111,22222,33333)
+
+Al entrar al bot (y que este corriendo), escribir /start .... para que inicie xd (solo se hace una vez), luego /vincular y ponen el numero de cedula del mecanico y les mostrara el nombre del mecanico vinculado...
+
+Luego ya desde el front se puede agregar los turnos a ese mecanico y le llegará al mecanico en cuestion, en consola dira si se pudo enviar o no la notificacion
+(solo envia si el mecanico en cuestion ha vinculado telegram)
+
+y pues esta el resto de comandos
+
+ /yo, /misturnos
+
+/yo para saber que mecanico se vinculo y /misturnos, para ver el turno que sigue o actual... (en caso de pausar)
+

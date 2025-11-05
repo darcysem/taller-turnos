@@ -130,7 +130,7 @@ router.get("/api/detallados", async (req, res) => {
           },
         },
       },
-      
+      // Paso 4: $project (CORREGIDO)
       {
         $project: {
           // 'sesiones_todas: 0,' <-- ELIMINADO (Causa del error)
@@ -158,6 +158,5 @@ router.get("/api/detallados", async (req, res) => {
       });
   }
 });
-
 
 export default router;
