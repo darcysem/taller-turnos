@@ -5,6 +5,9 @@ import { SesionTrabajo } from "../models/SesionTrabajo.js";
 import { Mecanico } from "../models/Mecanico.js";
 import MotorSugerenciaService from "../Services/MotorSugerenciaService.js";
 import ColaService from "../Services/ColaService.js";
+//Importamos el bot
+import BotService from "../Bot-Telegram/botService.js";
+
 
 
 async function _realizarAsignacion(
@@ -19,8 +22,10 @@ async function _realizarAsignacion(
   }
 
   // (Bug Manual Asignación) Chequeamos si está ausente
-  if (mecanico.estado === 'ausente') {
-    throw new Error(`El mecánico ${mecanico.nombre} está 'ausente' y no puede recibir tickets.`);
+  if (mecanico.estado === "ausente") {
+    throw new Error(
+      `El mecánico ${mecanico.nombre} está 'ausente' y no puede recibir tickets.`
+    );
   }
 
   ticket.marcarAsignado(mecanicoId);
@@ -41,11 +46,15 @@ async function _realizarAsignacion(
 
   await ColaService.quitarTicketDeCola(ticket._id);
 
+  if (sesionDeTrabajo){
+    BotService.notificarAsignacion(mecanico._id, sesionDeTrabajo, ticket);
+  }
+
   return { mecanico, sesionDeTrabajo };
 }
 
 
-
+// (Sin cambios - Paso 10.2)
 export const obtenerSugerenciaInicial = async (req, res) => {
   try {
     const sugerencia = await MotorSugerenciaService.sugerirProximoDisponible();
@@ -55,7 +64,9 @@ export const obtenerSugerenciaInicial = async (req, res) => {
     });
   } catch (error) {
     console.error("Error al obtener sugerencia inicial:", error);
-    res.status(500).json({ success: false, error: "Error al obtener sugerencia" });
+    res
+      .status(500)
+      .json({ success: false, error: "Error al obtener sugerencia" });
   }
 };
 
@@ -77,7 +88,7 @@ export const crearTicket = async (req, res) => {
         motivo_servicio,
         observaciones,
         tipo_asignacion,
-        mecanico_id,
+        mecanico_id, // <-- Este ID ya viene consolidado desde el frontend
         fecha_reserva,
       } = req.body;
 
@@ -110,11 +121,10 @@ export const crearTicket = async (req, res) => {
 
       
       switch (tipo_asignacion) {
-        case "automatica_sugerida": // <-- Opción 1 (Nueva)
-          // Llama al motor que SÍ ve a los mecánicos ocupados
+        case "automatica_sugerida": // <-- Opción 1 
           const sugerencia =
             await MotorSugerenciaService.sugerirProximoDisponible();
-          
+
           if (sugerencia.mecanico) {
             const { mecanico, sesionDeTrabajo } = await _realizarAsignacion(
               ticket,
@@ -124,15 +134,15 @@ export const crearTicket = async (req, res) => {
             asignacionResultado = { sesion: sesionDeTrabajo };
             mensaje = `Ticket asignado a ${mecanico.nombre} (se agregó a su cola)`;
           } else {
-            // (Fallback) Si TODOS están ausentes
             ticket.estado = "en_cola";
             await ticket.save({ session: session });
             await ColaService.agregarTicket(ticket._id);
-            mensaje = "Ticket creado y agregado a la cola general (sin mecánicos)";
+            mensaje =
+              "Ticket creado y agregado a la cola general (sin mecánicos)";
           }
           break;
 
-        case "cola_general": // <-- Opción 2 (Nueva)
+        case "cola_general": // <-- Opción 2 (
           ticket.estado = "en_cola";
           await ticket.save({ session: session });
           await ColaService.agregarTicket(ticket._id);
@@ -147,7 +157,7 @@ export const crearTicket = async (req, res) => {
               session
             );
             asignacionResultado = { sesion: sesionDeTrabajo };
-            mensaje = `Ticket asignado manually a ${mecanico.nombre}`;
+            mensaje = `Ticket asignado manualmente a ${mecanico.nombre}`;
           } else {
             // Fallback si no seleccionan mecánico
             ticket.estado = "en_cola";
@@ -159,12 +169,39 @@ export const crearTicket = async (req, res) => {
 
         case "reserva": // <-- Opción 4 
           if (fecha_reserva) {
-            ticket.es_reserva = true;
-            ticket.fecha_reserva = new Date(fecha_reserva);
-            ticket.estado = "creado";
-            await ticket.save({ session: session });
-            mensaje = `Reserva creada para ${ticket.fecha_reserva.toLocaleString()}`;
+            const fechaSeleccionada = new Date(fecha_reserva);
+            const hoy = new Date();
+            // Reseteamos horas para comparar solo fechas
+            hoy.setHours(0, 0, 0, 0);
+            fechaSeleccionada.setHours(0, 0, 0, 0);
+
+            // Comparamos si la fecha es estrictamente futura
+            if (fechaSeleccionada > hoy) {
+              // Es una reserva futura
+              ticket.es_reserva = true;
+              ticket.fecha_reserva = fechaSeleccionada;
+              ticket.estado = "Programado"; // <-- nuevo estado para el turno agendado..
+
+              //  Guardamos el mecánico
+              if (mecanico_id) {
+                ticket.mecanico_id = mecanico_id;
+                mensaje = `Reserva programada para ${ticket.fecha_reserva.toLocaleDateString()} con mecánico.`;
+              } else {
+                mensaje = `Reserva programada para ${ticket.fecha_reserva.toLocaleDateString()} (Cola General).`;
+              }
+
+              await ticket.save({ session: session });
+              // ¡NO se agrega a ColaService!
+            } else {
+              // La fecha es HOY, se trata como "Cola General"
+              ticket.estado = "en_cola";
+              await ticket.save({ session: session });
+              await ColaService.agregarTicket(ticket._id);
+              mensaje =
+                "La fecha es hoy. El ticket se agregó a la cola general (FIFO)";
+            }
           } else {
+            // Fallback (reserva sin fecha)
             ticket.estado = "en_cola";
             await ticket.save({ session: session });
             await ColaService.agregarTicket(ticket._id);
@@ -179,7 +216,7 @@ export const crearTicket = async (req, res) => {
           mensaje = "Ticket creado y agregado a la cola general";
           break;
       }
-      
+     
     });
 
     res.json({
@@ -190,6 +227,7 @@ export const crearTicket = async (req, res) => {
     });
   } catch (error) {
     console.error("Error transaccional al crear ticket:", error);
+    s;
     res.status(500).json({
       success: false,
       error: `Error en transacción: ${error.message}`,
@@ -199,7 +237,7 @@ export const crearTicket = async (req, res) => {
   }
 };
 
-// (Sin cambios - Paso 10.2)
+
 export const listarTickets = async (req, res) => {
   try {
     const { estado, limit } = req.query;
@@ -309,6 +347,8 @@ export const obtenerDashboard = async (req, res) => {
     });
   } catch (error) {
     console.error("Error en dashboard:", error);
-    res.status(500).json({ success: false, error: "Error al obtener dashboard" });
+    res
+      .status(500)
+      .json({ success: false, error: "Error al obtener dashboard" });
   }
 };
