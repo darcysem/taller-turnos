@@ -1,18 +1,8 @@
 import { Mecanico } from "../models/Mecanico.js";
 import { SesionTrabajo } from "../models/SesionTrabajo.js";
-/*
- * =================================================================
- * ⬇️ INICIO DE CÓDIGO MODIFICADO (PASO 3.1) ⬇️
- * =================================================================
- * Explicación:
- * Importamos Ticket para poder consultar la carga futura ('Programado').
- */
+
 import { Ticket } from "../models/Ticket.js";
-/*
- * =================================================================
- * ⬆️ FIN DE CÓDIGO MODIFICADO ⬆️
- * =================================================================
- */
+
 
 class MotorSugerenciaService {
   /*
@@ -23,10 +13,7 @@ class MotorSugerenciaService {
     // this.umbralSobrecarga = 3; // <-- ELIMINADO
   }
 
-  /**
-   * PROPÓSITO 1: (Backend) Encuentra al mejor mecánico disponible AHORA.
-   * Busca solo 'libre' y 'en_pausa'.
-   */
+  
   async sugerirParaAsignacionInmediata() {
     try {
       // 1. Obtenemos mecánicos que pueden trabajar AHORA
@@ -53,21 +40,11 @@ class MotorSugerenciaService {
             mecanico._id
           );
 
-          /*
-           * =================================================================
-           * ⬇️ INICIO DE CÓDIGO MODIFICADO (PASO 3.3) ⬇️
-           * =================================================================
-           * Explicación:
-           * Calculamos la carga TOTAL (Actual + Programada)
-           */
+        
           const cargaProgramada = await this._getCargaProgramada(mecanico._id);
           const cargaTotalPendiente =
             (mecanico.carga_actual || 0) + cargaProgramada;
-          /*
-           * =================================================================
-           * ⬆️ FIN DE CÓDIGO MODIFICADO ⬆️
-           * =================================================================
-           */
+       
 
           const puntuacion = this.calcularPuntuacion(
             mecanico,
@@ -142,21 +119,11 @@ class MotorSugerenciaService {
             mecanico._id
           );
 
-          /*
-           * =================================================================
-           * ⬇️ INICIO DE CÓDIGO MODIFICADO (PASO 3.3) ⬇️
-           * =================================================================
-           * Explicación:
-           * Calculamos la carga TOTAL (Actual + Programada)
-           */
+     
           const cargaProgramada = await this._getCargaProgramada(mecanico._id);
           const cargaTotalPendiente =
             (mecanico.carga_actual || 0) + cargaProgramada;
-          /*
-           * =================================================================
-           * ⬆️ FIN DE CÓDIGO MODIFICADO ⬆️
-           * =================================================================
-           */
+    
 
           const puntuacion = this.calcularPuntuacion(
             mecanico,
@@ -175,7 +142,7 @@ class MotorSugerenciaService {
       );
 
       /*
-       * (Tu código existente - Sin cambios)
+       
        * Filtro de umbral eliminado
        */
 
@@ -219,14 +186,7 @@ class MotorSugerenciaService {
     });
   }
 
-  /*
-   * =================================================================
-   * ⬇️ INICIO DE CÓDIGO NUEVO (PASO 3.2) ⬇️
-   * =================================================================
-   * Explicación:
-   * Nuevo helper que cuenta los tickets futuros (estado 'Programado')
-   * asignados a un mecánico específico.
-   */
+
   /**
    * (HELPER) Calcula la carga futura (tickets 'Programado')
    */
@@ -250,11 +210,7 @@ class MotorSugerenciaService {
       return 0; // Devolver 0 en caso de error
     }
   }
-  /*
-   * =================================================================
-   * ⬆️ FIN DE CÓDIGO NUEVO ⬆️
-   * =================================================================
-   */
+ 
 
   /**
    * (HELPER) Calcula el tiempo restante (Sin cambios)
@@ -289,19 +245,7 @@ class MotorSugerenciaService {
     return Math.ceil(tiempoTotal);
   }
 
-  /*
-   * =================================================================
-   * ⬇️ INICIO DE CÓDIGO MODIFICADO (PASO 3.4) ⬇️
-   * =================================================================
-   *
-   * Explicación:
-   * 1. La función ahora acepta 'cargaTotalPendiente'.
-   * 2. La penalización (punto 1) ahora usa 'cargaTotalPendiente'
-   *   en lugar de 'mecanico.carga_actual'.
-   */
-  /**
-   * (HELPER) Calcula la puntuación
-   */
+ 
   calcularPuntuacion(
     mecanico,
     tiempoDesocupacion,
@@ -334,11 +278,7 @@ class MotorSugerenciaService {
 
     return Math.max(0, puntuacion);
   }
-  /*
-   * =================================================================
-   * ⬆️ FIN DE CÓDIGO MODIFICADO ⬆️
-   * =================================================================
-   */
+ 
 }
 
 // Exportamos una única instancia del servicio
