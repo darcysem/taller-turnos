@@ -27,5 +27,5 @@ y pues esta el resto de comandos
 
  /yo, /misturnos
 
-/yo para saber que mecanico se vinculo y /misturnos, para ver el turno que sigue o actual... (en caso de pausar)
+/yo para saber que mecanico se vinculo y /misturnos, para ver el turno que sigue o actual... (en caso de pausar)!
 
